@@ -1,7 +1,7 @@
 /* Offline, reproducible comparison against the external lists manually reviewed
    on the fixture date. It does not claim to fetch a live roster on later runs. */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');global.window=global;
-require('../data/game-data.js');require('../equipment-effects.js');require('../team-engine.js');
+require('../data/game-data.js');require('../src/equipment-effects.js');require('../src/team-engine.js');
 const D=HSR_DATA,T=HSR_TEAM,F=require('./fixtures/roster-2026-11-03.json');
 const entries=Object.entries(D.characters),tags=new Set(entries.map(([,c])=>c.tag.toLowerCase())),external=new Set(F.stationTags);
 assert.equal(external.size,F.stationCount,'External fixture has duplicate tags');

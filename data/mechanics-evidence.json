@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-19",
+  "reviewedAt": "2026-11-21",
   "scope": "Independent foundation, action-clock and packet/provenance controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
   "recordContract": {
     "required": [
@@ -22,6 +22,126 @@
     "rule": "Expected values must be derived independently of simulator output. A positive example does not certify untested boundary cases. Record source branch/version and reviewed date."
   },
   "sources": {
+    "wiki-status-res-07": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Debuff_RES",
+      "section": "Real chance / overlapping Debuff RES",
+      "branch": "Indexed text retrieved 2026-11-21",
+      "fact": "Base chance, Effect Hit Rate, Effect RES and Debuff RES multiply. Overlapping specific-status and control resistance factors multiply rather than add."
+    },
+    "wiki-dispels-07": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Status_Effect",
+      "section": "Removing buffs / Bonus Abilities",
+      "branch": "Indexed text retrieved 2026-11-21",
+      "fact": "Pela Skill and Luocha Ultimate remove one enemy buff; Luka's A2 removes one buff when using Skill. Unless specified, buffs/debuffs are removable. Clara's cleanse is a 35% fixed chance when attacked."
+    },
+    "kqm-pela-dispel-07": {
+      "url": "https://hsr.keqingmains.com/pela/",
+      "section": "Skill / playstyle",
+      "branch": "Guide retrieved 2026-11-21",
+      "fact": "Pela's Skill dispels one enemy buff. Her usual basic-attack policy is distinct from choosing Skill to remove a troublesome buff."
+    },
+    "prydwen-luocha-dispel-07": {
+      "url": "https://www.prydwen.gg/star-rail/characters/luocha",
+      "section": "Kit / Death Wish",
+      "branch": "Kit retrieved 2026-11-21",
+      "fact": "Luocha Ultimate removes one buff from each enemy and deals Imaginary damage; his Skill cleanse also applies to the emergency Skill equivalent."
+    },
+    "wiki-dot-order-06": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/DoT",
+      "section": "DoT / order and death",
+      "branch": "Indexed text retrieved 2026-11-20",
+      "fact": "Natural DoTs resolve in application order, except Arcana always resolves last. Remaining DoTs are not dealt after the target dies. Detonation does not reduce DoT duration."
+    },
+    "hoyolab-rebloom-turn-06": {
+      "url": "https://www.hoyolab.com/article/23969036",
+      "section": "Ruan Mei Character Guide / Ultimate",
+      "branch": "Herta's Lab community guide; indexed text retrieved 2026-11-20",
+      "fact": "The delayed recovery counts as a turn, triggers DoT and decreases enemy buff/debuff durations. This is a community mechanics explanation, not an official engine trace."
+    },
+    "wiki-break-core-06": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Toughness",
+      "section": "Toughness / type-specific effects / exo-toughness",
+      "branch": "Indexed text retrieved 2026-11-20, post-2.7 efficiency cap",
+      "fact": "Primary depletion Break DMG retains .9. WBE caps at 300%. Exo-toughness accepts any element. Wind break applies 1 Normal or 3 Elite/Boss stacks, capped at 5."
+    },
+    "wiki-break-physical-06": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Physical",
+      "section": "Combat / Physical Weakness Break",
+      "branch": "Indexed text retrieved 2026-11-20",
+      "fact": "Break Bleed base is 16% target max HP for Normal enemies, 7% for Elite/Boss, capped by twice the level multiplier times max-toughness multiplier."
+    },
+    "prydwen-dahlia-06": {
+      "url": "https://www.prydwen.gg/star-rail/characters/the-dahlia",
+      "section": "Kit / Skill",
+      "branch": "Indexed kit retrieved 2026-11-20",
+      "fact": "The active zone grants 50% Weakness Break Efficiency and permits conversion of toughness reduction before Weakness Break."
+    },
+    "wiki-status-types-06": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Status_Effect",
+      "section": "Type debuffs",
+      "branch": "Indexed text retrieved 2026-11-20",
+      "fact": "Bleed, Burn, Shock and Wind Shear are DoT. Freeze and Entanglement are not DoT. Break type debuffs have 150% base chance."
+    },
+    "prydwen-general-damage": {
+      "url": "https://www.prydwen.gg/star-rail/guides/damage-formula",
+      "section": "Calculating damage / DEF / RES / Toughness",
+      "branch": "Guide accessed 2026-11-20; credits arkkus' research",
+      "fact": "Damage bonus, crit, defense, resistance, vulnerability and toughness form separate multiplicative factors; normal damage bonuses add within their own factor."
+    },
+    "wiki-res-caps": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Damage_RES",
+      "section": "Damage RES",
+      "branch": "Indexed text accessed 2026-11-20",
+      "fact": "Effective damage RES is bounded between -100% and 90%."
+    },
+    "wiki-elation-formula": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Elation_DMG",
+      "section": "Damage formula / Level Multiplier",
+      "branch": "Indexed text accessed 2026-11-20; level-80 anchor",
+      "fact": "Elation damage scales from level, Elation and Punchline rather than ATK/HP/DEF or ordinary DMG Boost; level-80 multiplier is 7535.107."
+    },
+    "wiki-weaken-types": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Weaken",
+      "section": "Weaken multiplier / exclusions",
+      "branch": "Indexed text accessed 2026-11-20",
+      "fact": "Weaken applies as 1-Weaken; Break-related and Elation damage are excluded."
+    },
+    "wiki-true-formula": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/True_DMG",
+      "section": "True DMG",
+      "branch": "Indexed text accessed 2026-11-20",
+      "fact": "True damage is not an attack and is not modified again by damage-calculation multipliers."
+    },
+    "kqm-lingsha-emergency": {
+      "url": "https://hsr.keqingmains.com/q/lingsha-quickguide/",
+      "section": "Bonus Ability: Ember's Echo",
+      "branch": "Guide accessed 2026-11-20",
+      "fact": "Fuyuan's emergency talent attack can activate while Lingsha is under Crowd Control; it is not blocked solely by the owner's control state."
+    },
+    "kqm-memosprite-independence": {
+      "url": "https://hsr.keqingmains.com/misc/memosprite-mechanics/",
+      "section": "Crowd Control / independent memosprite state",
+      "branch": "Guide accessed 2026-11-20",
+      "fact": "Control effects on the memomaster do not automatically control its memosprite."
+    },
+    "kqm-official-entry-ornaments": {
+      "url": "https://github.com/KQM-git/HSRNews#version-47-new-stages",
+      "section": "Archived in-game Version 4.7 New Stages notice, New Planar Ornament Effects Preview",
+      "branch": "Live archive accessed 2026-11-19",
+      "fact": "329 grants 6% SPD and 40% entry advance at 40% Elation. 330 grants 6% SPD and entry-only 18% team Break Effect at 145 SPD, nonstacking. The notice does not specify internal event priorities."
+    },
+    "gachabase-nova-assist-window": {
+      "url": "https://hsr.gachabase.net/characters/1510/himeko-nova/release?branch=release&lang=en",
+      "section": "Assist Skill / Companion Protocols / A4 / E2",
+      "branch": "v4.7.0 REL, D17216325 / R17211182; accessed 2026-11-19",
+      "fact": "The companion continuation explicitly allows Ultimate insertion. E2 extends it to non-companions. Assist and both automatic protocols list 18 base Energy generation."
+    },
+    "station-nova-assist-window": {
+      "url": "https://starrailstation.com/en/character/himekonova",
+      "section": "Talent / Companion Protocols / A4 / E2",
+      "branch": "Live character page accessed 2026-11-19",
+      "fact": "Corroborates the extra-turn Ultimate exception, E2 eligibility and 18 base Energy for automatic protocol attacks."
+    },
     "kqm-action-gauge": {
       "url": "https://hsr.keqingmains.com/wp-content/uploads/2024/01/KQM_Bronya_Guide_SPD_Formula_Proofs.pdf",
       "section": "1.1 Action Gauge, Action Value, and SPD",
@@ -117,9 +237,198 @@
       "section": "Beginning of battle SPD/AV effects",
       "branch": "Targeted indexed text accessed 2026-11-19; exact character-internal event priorities not independently established",
       "fact": "Entry SPD/AV-modifying effects are triggered in character lineup order from left to right. This is not a guarantee that every untargeted aura combination is position-independent."
+    },
+    "kqm-cyrene-extra": {
+      "url": "https://hsr.keqingmains.com/cyrene/",
+      "section": "Ultimate and Demiurge extra turns",
+      "branch": "Live guide accessed 2026-11-19",
+      "fact": "Demiurge receives extra turns from the Ultimate and Story mechanic; these are not ordinary action-gauge turns."
+    },
+    "gachabase-cyrene-extra": {
+      "url": "https://hsr.gachabase.net/characters/1415/cyrene/release?lang=en",
+      "section": "Ultimate / Memosprite Talent",
+      "branch": "Release branch accessed 2026-11-19",
+      "fact": "Summoning Demiurge grants an extra turn. Story grants additional extra turns."
+    },
+    "wiki-extra-clock": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Extra_Turn",
+      "section": "Extra Turn",
+      "branch": "Targeted indexed section retrieved 2026-11-19",
+      "fact": "Extra turns preserve ordinary turn duration counters and gauge position and disallow Ultimate insertion by default. Ability-specific exceptions must be explicit."
+    },
+    "prydwen-dhpt-entry": {
+      "url": "https://www.prydwen.gg/star-rail/characters/dan-heng-permansor-terrae",
+      "section": "Kit / Bonus abilities",
+      "branch": "Accessed 2026-11-19",
+      "fact": "Combat start advances his action by 40%."
+    },
+    "wiki-vonwacq-entry": {
+      "url": "https://honkai-star-rail.fandom.com/wiki/Speed",
+      "section": "Entry order / Relic Sets",
+      "branch": "Indexed full section retrieved 2026-11-19",
+      "fact": "Entry SPD/AV effects resolve left-to-right. Vonwacq advances by 40% at 120 SPD. Per-owner internal ordering cannot be inferred from lineup order."
     }
   },
   "controls": [
+    {
+      "id": "SECTION-07-STATUS-CONTROL",
+      "status": "needs-verification",
+      "debts": ["F04","F05","F06","F07","F08","F09"],
+      "sources": ["wiki-status-res-07","wiki-dispels-07","kqm-pela-dispel-07","prydwen-luocha-dispel-07"],
+      "implementation": ["src/team-engine.js:statusRules","src/team-engine.js:validateStatusScenario","src/team-engine.js:effectChance","src/team-engine.js:inflictAllyDebuff","src/team-engine.js:controlTurn","src/team-engine.js:cleanse","src/team-engine.js:cleanseControl","src/team-engine.js:dispelEnemy","src/team-engine.js:tickAllyDots","src/planner.js"],
+      "test": ["tests/verify-status-control.cjs","tests/verify-training.cjs","tests/verify-counter-queue.cjs","tests/verify-section-four.cjs"],
+      "assumptions": [
+        "No test, syntax check or linter was executed by the agent; implementation awaits user execution",
+        "User confirmation 2026-11-21: single cleanse prioritizes removable control, otherwise newest removable debuff; enemy dispel removes newest removable buff. Unremovable entries are skipped without consuming the removal count. This confirmation does not establish priority between multiple control types",
+        "Dispel resolves before the skill damage for Pela, Luka and Luocha; broad kit-level ordering and Pela's A6 damage bonus remain individual kit coverage",
+        "Generic active controls supported here: freeze, imprisonment, entangle and active strongReverberation. Other control IDs are rejected explicitly, not simulated as Freeze",
+        "Incoming DoT/status power is a supplied pre-DEF training input routed through the existing incoming-damage path; this does not certify real enemy formulas or every enemy status",
+        "Entanglement burst input is supplied power, not a certified reproduction of each enemy's ATK/stack formula. Strong Reverberation is supplied already active; its pre-control buildup belongs to the source enemy",
+        "A neutral mark has no implied special behavior; unique marks require source-specific implementations",
+        "Initial statuses are already inflicted and bypass application rolls; ordinary applications use immunity, character protections and resistance",
+        "Queued reaction and Ultimate eligibility use the expanded common controlled predicate. Per-kit aura exceptions, summon ownership and the exhaustive roster remain sections 11-13",
+        "Enemy buffs configured by the scenario are reapplied when the existing Gepard phase resets its slots; this is a fixture policy, not certification of live Gepard buffs"
+      ],
+      "derivation": "Chance oracle: 1.5*(1+.2)*(1-.4)*(1-.5)*(1-.25)=.405. A 200% base chance with .4 Effect RES, .5 control RES and .2 specific Freeze RES gives .48. Immunity returns zero before clamping. Equal-level DEF with +100% defense bonus yields 1000/3 from 1000 base, then 50% mitigation yields 1000/6; removing that DEF bonus leaves 250. Training incoming power 1000 at DEF 1000 yields 500 HP loss without an attack counter.",
+      "expected": {"implementationComplete": true,"executionValidated": false,"chance": 0.405,"specificFreezeChance": 0.48,"beforeDispel": 166.66666666666666,"afterDispel": 250,"incomingTrainingLoss": 500,"selectionOrderConfirmed": true,"selectionOrderConfirmation": "User reply 2026-11-21; not an independently observed game trace"}
+    },
+    {
+      "id": "SECTION-06-BREAK-LIFECYCLE",
+      "status": "verified-control",
+      "executionReport": "artifacts/test-results/run-2026-11-20T11-52-44-926Z-462e4e.json",
+      "debts": ["F10", "F11", "F12"],
+      "sources": ["wiki-break-core-06", "wiki-break-physical-06", "prydwen-dahlia-06", "wiki-status-types-06", "wiki-dot-order-06", "hoyolab-rebloom-turn-06"],
+      "implementation": ["src/team-engine.js:breakRules", "src/team-engine.js:reduceToughness", "src/team-engine.js:onBreak", "src/team-engine.js:breakTick", "src/team-engine.js:superBreak", "src/team-engine.js:enemyTurn", "src/team-engine.js:dotInventory", "src/team-engine.js:setDot", "src/team-engine.js:orderedDots", "src/team-engine.js:naturalDots", "src/team-engine.js:detonate"],
+      "test": ["tests/verify-break-lifecycle.cjs", "tests/verify-break.cjs"],
+      "assumptions": [
+        "User execution confirmed PASS in run-2026-11-20T11-52-44-926Z-462e4e.json; the agent has not run tests, syntax checks or linters. This confirms the stated control scope, not all live-game timing policies",
+        "User confirmation on 2026-11-20: one packet of 20 consumes 5 primary toughness and 8 exo-toughness, triggers both Breaks and converts only the remaining 7 to Super Break. The consumed exo portion must not also enter that bucket",
+        "Rebloom recovery attempt consumes one enemy turn of status duration and triggers DoTs; supported by the cited HoYoLab community mechanics guide, not a newly captured engine trace",
+        "Refreshing the same active DoT from the same owner preserves its initial application position; reapplication after expiry or owner replacement creates a new position",
+        "The start-of-turn queue is captured before natural ticks; additions created during that queue wait until the next natural queue. Arcana refreshes still use its current stacks at its final position",
+        "Break status uses the existing Effect RES path with 150% base chance. Control-specific resistance and immunity are section 07, not certified here",
+        "Training dummies are Normal rank with infinite HP; the Gepard boss slot is Boss rank and guards are Normal. Full enemy rank/stat catalog is section 10",
+        "Entanglement gains at most one stack per attack action, including attacks with zero toughness; separate hit-level entitlement is not certified",
+        "Independent ability packet budgets, buffs, and specialized detonation rules remain sections 12-15"
+      ],
+      "derivation": "At level 80 and max toughness 20, a primary Fire break has base 3767.5533*2*(.5+20/40)*.9=6781.59594. Fire break DoT base is 3767.5533, two Wind stacks give 7535.1066. Physical bleed at 10000 HP gives 1600 Normal or 700 Boss before common multipliers, capped at 7535.1066. WBE multiplier caps at 4. Individual packet records preserve element and intact/broken portions; pre-break conversion weights the intact portion by .9 without multiplying the broken portion again.",
+      "expected": {"implementationComplete": true, "executionValidated": true, "overflowConfirmedByUser": true, "singlePacketConsumption": [5,8,7], "initialFireBreak": 6781.59594, "fireTick": 3767.5533, "physicalNormalBase": 1600, "physicalBossBase": 700, "efficiencyMultiplierCap": 4}
+    },
+    {
+      "id": "SECTION-05-OUTGOING-DAMAGE",
+      "status": "needs-verification",
+      "debts": ["F02", "F03", "F18"],
+      "sources": ["kqm-sr-damage", "prydwen-general-damage", "wiki-res-caps", "wiki-elation-formula", "wiki-weaken-types", "wiki-true-formula"],
+      "implementation": ["src/team-engine.js:damageRules", "src/team-engine.js:validateDamageScenario", "src/team-engine.js:enemySlot", "src/team-engine.js:resistanceMultiplier", "src/team-engine.js:defenseMultiplier", "src/team-engine.js:hit", "src/team-engine.js:elationHit", "src/team-engine.js:trueHit", "src/team-engine.js:breakMultiplier", "src/optimizer-engine.js:evaluate", "src/planner.js:scenario form"],
+      "test": ["tests/verify-damage-formulas.cjs", "tests/verify-foundations.cjs", "tests/verify-optimizer.cjs"],
+      "assumptions": [
+        "Implementation complete, awaiting the user's accumulated test execution; no test, syntax check or linter was run by the agent",
+        "Character level is 80 in the battle model. enemyLevel=0 remains the documented no-DEF training sentinel; the one-hit model uses real levels 1-100",
+        "The retained Gepard 0/20% elemental baseline is a compatibility preset, not a newly certified live-game resistance table; arbitrary overrides are independent of weakness",
+        "enemyMitigation is the already combined universal mitigation fraction, not the sum of independent mitigation effects",
+        "Full break trigger/base/DoT/superbreak audit is section 06. Boss shield/phase clipping is section 10. Individual Merrymake and other kit multiplier sources remain sections 12-15",
+        "Float64 without intermediate rounding is the calculator's explicit precision policy; live-game binary storage/rounding identity is not claimed"
+      ],
+      "derivation": "Normal oracle: 1000*1.6*1.5*.5*.9*1.2*.9*.75*.8=699.84. The same ordinary DoT excludes crit and yields 466.56 even with a fixedCritical hint. Elation oracle: 7535.107*1.2*3.5*1.5*.5*.9*1.2*.9*.8=18456.79249008, independent of ATK/ordinary DMG%/Weaken. True input 1000 split over two targets yields 500 each without applying DEF/RES/crit/vulnerability/mitigation again. DEF bonus .2 combined with reduction/ignore .7 leaves .5 effective defense factor, yielding 2000/3 from base 1000 at equal levels. RES boundaries, per-target/per-element overrides, shared break factors and fractional packets have separate controls.",
+      "expected": {"implementationComplete": true, "executionValidated": false, "normal": 699.84, "dot": 466.56, "elation": 18456.79249008, "truePerTarget": 500, "resMultiplierMinimum": 0.1, "resMultiplierMaximum": 2, "targetDamage": [600,1500], "precisionPolicy": "float64-no-intermediate-rounding"}
+    },
+    {
+      "id": "SECTION-04-CLOSURE-CONTRACTS",
+      "status": "needs-verification",
+      "debts": ["B04", "B06", "B07", "B11"],
+      "sources": ["wiki-followup-actions", "wiki-extra-clock", "wiki-start-order", "kqm-seele-lifecycle", "gachabase-nova-assist-window", "kqm-lingsha-emergency", "kqm-memosprite-independence"],
+      "implementation": ["src/team-engine.js:queueTriggered", "src/team-engine.js:triggeredAction", "src/team-engine.js:settleFinal", "src/team-engine.js:takeExtraTurn", "src/team-engine.js:regularAction", "src/team-engine.js:endRecipientEffects", "src/team-engine.js:entryStage", "src/team-engine.js:settleHP"],
+      "test": ["tests/verify-section-four.cjs", "tests/verify-counter-queue.cjs", "tests/verify-reaction-context.cjs", "tests/verify-action-clock.cjs"],
+      "assumptions": [
+        "Implementation is complete for the common section-04 scheduler contract; execution is pending the user's accumulated test run",
+        "Equal-priority triggered actions use FIFO; entry resources precede the existing lineup SPD pass, HP finalization, techniques, initial statuses and the first reaction window. These are explicit model policies, not proof of every live-game event tie",
+        "Automatic actions, ordinary summon timeline turns, atomic packet/additional-damage effects and lethal-hit save effects are distinct categories; only the automatic action category is deferred",
+        "Kit-specific coefficients, targeting exceptions and nonstandard duration rules still require individual certification in sections 12-15; no new claim of complete E0 kit verification is made"
+      ],
+      "derivation": "A reaction completes before its children; already queued equal-priority work precedes new children. Real queued FUAs cannot execute before a drain or while their executor is controlled. Generic extra actions preserve ordinary counters/gauges and block Ultimates until their end; Nova continuation is queued behind pending Resurgence and explicitly permits Ultimates without another ordinary turn. Both physical extra-action queues share chronological order. Recipient buffs/shields/Banger survive Resurgence and expire once at its end; arbitrary finite memosprite buffs expire on their own recipient clock. Entry actions cannot drain before entry phases finish. Lingsha's emergency Fuyuan remains executable under owner control.",
+      "expected": {"implementationComplete": true, "executionValidated": false, "ordinaryTurnIncrementsForNova": 1, "genericExtraTurnIncrements": 0, "fifo": ["A start", "A end", "B", "Child"], "entryPhases": ["passive-resources", "speed-thresholds", "hp-finalization", "techniques", "initial-statuses", "reaction-window"]}
+    },
+    {
+      "id": "REACTIONS-INCOMING-COUNTERS-QUEUE",
+      "status": "needs-verification",
+      "debts": ["B04", "B11"],
+      "sources": ["wiki-followup-actions"],
+      "implementation": ["src/team-engine.js:queueCounter", "src/team-engine.js:queuedFollowup", "src/team-engine.js:settleFinal", "src/team-engine.js:trainingAttackBody"],
+      "test": "tests/verify-counter-queue.cjs",
+      "assumptions": [
+        "Awaiting the user's test-runner execution; no implementation checks were run by the agent",
+        "Equal-priority Clara/March/Yunli counters preserve registration order as standard model policy, not independently certified in-game tie order",
+        "A counter tied to an attacking enemy does not attack a replacement phase occupying that slot",
+        "Aventurine and Jade threshold FUAs now use the common queue with coalesced readiness; other outgoing afterAttack chains, direct heal/recovery reactions and Nova continuation competition remain separate open work"
+      ],
+      "derivation": "One three-hit enemy action creates one eligible counter. No counter executes during that action, including an explicit nested drain request. At the following reaction window, recheck executor control/death and attacker identity before spending the counter resource. Two eligible counters preserve FIFO and restore the interrupted action context. Yunli Parry retains both followup and ultimate tags. Repeated readiness observations enqueue one Aventurine/Jade action; 7 Blind Bet buys one FUA, 16 Jade charges buys two successive FUAs, frozen executors retain unspent resources.",
+      "expected": {"incomingHits": 3, "followupsBeforeDrain": 0, "followupsAfterDrain": 1, "enhancedChargesWhenSkipped": 2, "counterOrder": ["claraCounter", "marchCounter"], "aventurineFollowups": 1, "jadeFollowups": 2, "sectionClosed": false}
+    },
+    {
+      "id": "REACTIONS-POST-SKILL-BOX-POLICY",
+      "status": "verified-control",
+      "debts": ["B04", "B06", "B11"],
+      "sources": ["wiki-followup-actions"],
+      "confirmation": {
+        "kind": "user-confirmation-and-model-authorization",
+        "date": "2026-11-20",
+        "rule": "SW999 SP boxes resolve after the Skill as separate actions. Use standard automatic-action priority for unavailable Seele/Waveflair/Nova interaction details."
+      },
+      "implementation": ["src/team-engine.js:queueFinal", "src/team-engine.js:settleFinal", "src/team-engine.js:runUlts"],
+      "test": "tests/verify-reaction-context.cjs",
+      "assumptions": [
+        "User confirmation establishes the SP-box timing; the website source establishes only the general priority rule",
+        "FIFO ties for automatic actions are an explicit model policy, not an independently observed game priority",
+        "Forced boxes embedded in Wolf's Enhanced Basic are a separate path and remain unchanged"
+      ],
+      "derivation": "With 1 initial SP, paying the Skill leaves 0 and no box has resolved before its final packet. Two queued SP-gift boxes then restore 2 SP each: final SP=4. Their action IDs differ from the Skill and from each other, the parent context resumes, damage stays additional, and Duran receives zero stacks. A separate final-duration boundary retains 20 Certified Banger through the queued box, then expires it at turn end: one box, zero remaining Banger.",
+      "expected": {"boxesBeforeSkillEnd": 0, "boxesAfterDrain": 2, "finalSP": 4, "duranStacks": 0, "distinctActionIds": true}
+    },
+    {
+      "id": "ENTRY-ORDER-329-330",
+      "status": "verified-control",
+      "debts": ["B07", "R02"],
+      "sources": ["kqm-official-entry-ornaments", "wiki-start-order"],
+      "implementation": ["src/team-engine.js:entry SPD/AV loop", "src/team-engine.js:breakValue"],
+      "test": ["tests/verify-action-clock.cjs", "tests/verify-reaction-context.cjs"],
+      "assumptions": [
+        "This is a control of the published lineup-order model, not an independent recording of these exact combinations",
+        "The prior within-owner kit-before-329/330 policy is preserved; exact intra-owner priorities remain unverified",
+        "The Waveflair SPD-to-Elation conversion is the existing character model, not a newly certified full kit"
+      ],
+      "derivation": "A 330 wearer at 134 sheet SPD plus 6 set SPD is below 145 until earlier Yukong E1 adds 10 base-derived SPD. A later Yukong does not retroactively satisfy that entry check. Two qualifying owners still supply exactly 0.18 Break Effect. For 329, the existing Waveflair conversion at 140/150 SPD yields 0.30/0.40 Elation; the earlier buff enables 40% advance, while a later buff changes subsequent SPD without retroactive entry advance.",
+      "expected": {
+        "330QualifiedWithEarlierYukong": true,
+        "330QualifiedWithLaterYukong": false,
+        "two330OwnersTeamBreakEffect": 0.18,
+        "329EarlierYukongFirstAV": 40,
+        "329LaterYukongFirstAV": 66.66666666666667
+      }
+    },
+    {
+      "id": "REACTIONS-NOVA-ASSIST-CONTINUATION",
+      "status": "verified-control",
+      "debts": ["B04", "B06", "B11", "F16"],
+      "sources": ["gachabase-nova-assist-window", "station-nova-assist-window"],
+      "implementation": ["src/team-engine.js:regular", "src/team-engine.js:novaAllyAssist", "src/team-engine.js:novaAssist", "src/team-engine.js:finishTurn continuation wrapper"],
+      "test": "tests/verify-reaction-context.cjs",
+      "assumptions": [
+        "The support continuation remains inside the current ordinary-turn lifecycle and does not duplicate its duration tick",
+        "This does not certify competition between a newly pending Resurgence and this continuation, or the action priority of automatic nova queue records"
+      ],
+      "derivation": "The ordinary action is used for Assist after start-of-turn processing. A companion's own continuation therefore keeps ordinary counter 1 and gauge 10000, with a distinct action ID and the explicit permission to Ultimate. Starting at Ultimate cap minus 4, the ally receives 4 Energy from Assist and can Ultimate before its continuation Basic. Non-companion E0 gets no continuation and no Basic SP; Nova E2 adds it. Freeze skipping the ordinary action must not consume an Assist use. Both manual and automatic Assist generate 18 base Energy, so ERR 1.5 yields 27; only active allied use adds 4 Energy to the user.",
+      "expected": {
+        "ordinaryTurnsAtAssist": 1,
+        "ordinaryTurnsAfterContinuation": 1,
+        "gaugeAfterContinuation": 10000,
+        "ultimateBeforeContinuationBasic": true,
+        "nonCompanionE0BasicSP": 0,
+        "nonCompanionE2BasicSP": 1,
+        "assistUsesAfterFrozenSkip": 1,
+        "automaticAssistEnergyAt150ERR": 27,
+        "activeUserEnergy": 4
+      }
+    },
     {
       "id": "FOUNDATION-PELA-BASIC-AV",
       "status": "verified-control",
@@ -135,11 +444,11 @@
         "prydwen-pela"
       ],
       "implementation": [
-        "team-engine.js:battleSimulate",
-        "team-engine.js:regular",
-        "team-engine.js:hit"
+        "src/team-engine.js:battleSimulate",
+        "src/team-engine.js:regular",
+        "src/team-engine.js:hit"
       ],
-      "test": "scripts/verify-foundations.cjs",
+      "test": "tests/verify-foundations.cjs",
       "assumptions": [
         "Synthetic isolated scenario, not a recorded in-game battle",
         "Solo E0 Pela, basic attacks only, no equipment, no techniques, no external debuffs",
@@ -179,9 +488,9 @@
         "kqm-pela"
       ],
       "implementation": [
-        "team-engine.js:hit"
+        "src/team-engine.js:hit"
       ],
-      "test": "scripts/verify-foundations.cjs",
+      "test": "tests/verify-foundations.cjs",
       "assumptions": [
         "Same isolated scenario as FOUNDATION-PELA-BASIC-AV",
         "Expected damage mode, crit damage 100%, no downstream state depending on crit"
@@ -212,10 +521,10 @@
         "kqm-speed"
       ],
       "implementation": [
-        "team-engine.js:timeline",
-        "team-engine.js:battleSimulate"
+        "src/team-engine.js:timeline",
+        "src/team-engine.js:battleSimulate"
       ],
-      "test": "scripts/verify-action-clock.cjs",
+      "test": "tests/verify-action-clock.cjs",
       "assumptions": [
         "Fixed gauge 10000; no character-specific exceptions"
       ],
@@ -237,10 +546,10 @@
         "kqm-speed"
       ],
       "implementation": [
-        "team-engine.js:timeline",
-        "team-engine.js:battleSimulate"
+        "src/team-engine.js:timeline",
+        "src/team-engine.js:battleSimulate"
       ],
-      "test": "scripts/verify-action-clock.cjs",
+      "test": "tests/verify-action-clock.cjs",
       "assumptions": [
         "Synthetic basic-only Pela with base SPD 100",
         "Asta ultimate grants 50 flat SPD for two recipient turns; other actors do not advance Pela"
@@ -266,10 +575,10 @@
         "kqm-action-gauge"
       ],
       "implementation": [
-        "team-engine.js:timeline",
-        "team-engine.js:battleSimulate"
+        "src/team-engine.js:timeline",
+        "src/team-engine.js:battleSimulate"
       ],
-      "test": "scripts/verify-action-clock.cjs",
+      "test": "tests/verify-action-clock.cjs",
       "assumptions": [
         "Two independent countdowns start at time zero",
         "The scenario uses Robin SPD-90 and Firefly SPD-70 countdowns",
@@ -292,10 +601,10 @@
         "kqm-action-gauge"
       ],
       "implementation": [
-        "team-engine.js:timeline",
-        "team-engine.js:battleSimulate"
+        "src/team-engine.js:timeline",
+        "src/team-engine.js:battleSimulate"
       ],
-      "test": "scripts/verify-action-clock.cjs",
+      "test": "tests/verify-action-clock.cjs",
       "assumptions": [
         "Project horizon includes events exactly at its endpoint",
         "Stable candidate order is an explicit deterministic tie policy, not a source-confirmed universal game rule for simultaneous effects"
@@ -321,10 +630,10 @@
         "prydwen-pearl"
       ],
       "implementation": [
-        "team-engine.js:timeline",
-        "team-engine.js:battleSimulate"
+        "src/team-engine.js:timeline",
+        "src/team-engine.js:battleSimulate"
       ],
-      "test": "scripts/verify-action-clock.cjs",
+      "test": "tests/verify-action-clock.cjs",
       "assumptions": [
         "Four Elation characters; E0 Pearl",
         "Yao Guang acts at time zero through the extra-turn grant",
@@ -352,11 +661,11 @@
         "kqm-sr-damage"
       ],
       "implementation": [
-        "team-engine.js:splitHit",
-        "team-engine.js:hit",
-        "team-engine.js:enemyDamage"
+        "src/team-engine.js:splitHit",
+        "src/team-engine.js:hit",
+        "src/team-engine.js:enemyDamage"
       ],
-      "test": "scripts/verify-hit-packets.cjs",
+      "test": "tests/verify-hit-packets.cjs",
       "assumptions": [
         "Synthetic two-packet skill; damage shares 80/20%, toughness reduction 2/8 independently supplied",
         "ATK 1000, no crit/DEF/RES modifiers, target starts at toughness 5"
@@ -383,11 +692,11 @@
         "kqm-sr-damage"
       ],
       "implementation": [
-        "team-engine.js:splitHit",
-        "team-engine.js:hit",
-        "team-engine.js:enemyDamage"
+        "src/team-engine.js:splitHit",
+        "src/team-engine.js:hit",
+        "src/team-engine.js:enemyDamage"
       ],
-      "test": "scripts/verify-hit-packets.cjs",
+      "test": "tests/verify-hit-packets.cjs",
       "assumptions": [
         "Synthetic 80/20% packets, ATK 1000, crit chance 50%, crit damage 100%",
         "No HP cap or other downstream state affecting the two packets"
@@ -419,11 +728,11 @@
         "prydwen-cone-targets"
       ],
       "implementation": [
-        "team-engine.js:splitHit",
-        "team-engine.js:hit",
-        "team-engine.js:enemyDamage"
+        "src/team-engine.js:splitHit",
+        "src/team-engine.js:hit",
+        "src/team-engine.js:enemyDamage"
       ],
-      "test": "scripts/verify-hit-packets.cjs",
+      "test": "tests/verify-hit-packets.cjs",
       "assumptions": [
         "Synthetic fixed-target and explicitly bouncing sequences",
         "A locked target dies after packet one; other enemies remain alive"
@@ -445,11 +754,11 @@
         "kqm-sr-damage"
       ],
       "implementation": [
-        "team-engine.js:splitHit",
-        "team-engine.js:hit",
-        "team-engine.js:enemyDamage"
+        "src/team-engine.js:splitHit",
+        "src/team-engine.js:hit",
+        "src/team-engine.js:enemyDamage"
       ],
-      "test": "scripts/verify-hit-packets.cjs",
+      "test": "tests/verify-hit-packets.cjs",
       "assumptions": [
         "Synthetic two equal packets, ATK 1000, base ATK 500",
         "A +100% base-ATK buff is injected after packet one",
@@ -478,11 +787,11 @@
         "kqm-attack-types"
       ],
       "implementation": [
-        "team-engine.js:splitHit",
-        "team-engine.js:hit",
-        "team-engine.js:enemyDamage"
+        "src/team-engine.js:splitHit",
+        "src/team-engine.js:hit",
+        "src/team-engine.js:enemyDamage"
       ],
-      "test": "scripts/verify-hit-packets.cjs",
+      "test": "tests/verify-hit-packets.cjs",
       "assumptions": [
         "Checks provenance fields independently from which on-kill triggers are currently modeled",
         "Benediction ownership uses the blessed ally; a detonation retains the original DoT owner"
@@ -509,11 +818,11 @@
         "prydwen-dan-total"
       ],
       "implementation": [
-        "team-engine.js:splitHit",
-        "team-engine.js:hit",
-        "team-engine.js:enemyDamage"
+        "src/team-engine.js:splitHit",
+        "src/team-engine.js:hit",
+        "src/team-engine.js:enemyDamage"
       ],
-      "test": "scripts/verify-hit-packets.cjs",
+      "test": "tests/verify-hit-packets.cjs",
       "assumptions": [
         "Current explicit allocations preserve prior numerical behavior",
         "No authoritative per-hit toughness distribution has been obtained for the four legacy plans"
@@ -538,12 +847,12 @@
         "prydwen-ultimate-window"
       ],
       "implementation": [
-        "team-engine.js:withActionContext",
-        "team-engine.js:afterAttack",
-        "team-engine.js:settleFinal",
-        "team-engine.js:isolatedAction"
+        "src/team-engine.js:withActionContext",
+        "src/team-engine.js:afterAttack",
+        "src/team-engine.js:settleFinal",
+        "src/team-engine.js:isolatedAction"
       ],
-      "test": "scripts/verify-reaction-context.cjs",
+      "test": "tests/verify-reaction-context.cjs",
       "assumptions": [
         "Synthetic action map values 2 and 7 test isolation, not game multipliers",
         "This does not prove the relative priority of simultaneous different reactions"
@@ -567,10 +876,10 @@
         "kqm-attack-types"
       ],
       "implementation": [
-        "equipment-effects.js:followupStart",
-        "team-engine.js:hit"
+        "src/equipment-effects.js:followupStart",
+        "src/team-engine.js:hit"
       ],
-      "test": "scripts/verify-reaction-context.cjs",
+      "test": "tests/verify-reaction-context.cjs",
       "assumptions": [
         "The control counts actions, not individual hits",
         "Per-character FUA categorization remains section 13"
@@ -592,12 +901,12 @@
         "kqm-seele-lifecycle"
       ],
       "implementation": [
-        "team-engine.js:buff",
-        "team-engine.js:finishTurn",
-        "team-engine.js:seeleExtraTurn",
-        "equipment-effects.js:endTurn"
+        "src/team-engine.js:buff",
+        "src/team-engine.js:finishTurn",
+        "src/team-engine.js:seeleExtraTurn",
+        "src/equipment-effects.js:endTurn"
       ],
-      "test": "scripts/verify-reaction-context.cjs",
+      "test": "tests/verify-reaction-context.cjs",
       "assumptions": [
         "Generic duration controls do not certify all individual buff timing exceptions",
         "Equipment control uses a synthetic expiring timed buff to exercise shared lifetime cleanup"
@@ -624,25 +933,25 @@
         "wiki-start-order"
       ],
       "implementation": [
-        "team-engine.js:settleFinal",
-        "team-engine.js:runUlts",
-        "team-engine.js:trainingAttack",
-        "team-engine.js:applyOpeningTechniques"
+        "src/team-engine.js:settleFinal",
+        "src/team-engine.js:runUlts",
+        "src/team-engine.js:trainingAttack",
+        "src/team-engine.js:applyOpeningTechniques"
       ],
-      "test": "scripts/verify-reaction-context.cjs",
+      "test": "tests/verify-reaction-context.cjs",
       "assumptions": [
-        "Some deferred kinds still lack independently established action type/priority",
-        "Opening phase order is not fully verified",
-        "The enemy sequence framework is verified with synthetic controls; real enemy patterns remain section 10",
-        "Lineup order is relevant at entry according to Wiki; the current global initialization blocks have not yet been fully converted and independently verified"
+        "Entry phases now have an explicit staged contract; the resource stage precedes the lineup SPD stage, with technique reactions deferred to the first reaction window",
+        "Sparkle NF E1/Vonwacq owner-internal order is user-confirmed; other internal priorities remain unverified",
+        "seeleSkill/wave/nova use the user-authorized standard automatic-action policy, not independently verified game-specific priorities; SP boxes are user-confirmed post-Skill actions",
+        "Common direct-action producers now use the queue; private live-game ties and kit-specific duration/targeting exceptions remain individual certification work"
       ],
-      "derivation": "Classified follow-up actions now bypass pending Resurgence and atomic enemy-action windows have independent controls. This does not establish a complete live-game scheduler: the other deferred kinds, depth-first direct reactions, and battle-entry aura/technique ordering remain open.",
+      "derivation": "The old pending common-infrastructure work is implemented in battle version 47 and covered by SECTION-04-CLOSURE-CONTRACTS, awaiting user execution. A complete live-game certification is still not claimed: equal-priority ties use authorized model policy, and per-kit exceptions need independent evidence.",
       "expected": {
         "sectionClosed": false,
         "remaining": [
-          "remaining reaction-kind classification and direct-call ordering",
-          "start-of-battle phase ordering",
-          "real enemy multi-action patterns in section 10"
+          "user test execution of the completed common scheduler contract",
+          "independent certification of private game-specific ties and owner-internal priorities",
+          "individual kit duration/targeting exceptions, tracked in sections 12-15"
         ]
       }
     },
@@ -657,19 +966,19 @@
         "kqm-seele-lifecycle"
       ],
       "implementation": [
-        "team-engine.js:queueFinal",
-        "team-engine.js:settleFinal",
-        "team-engine.js:runUlts"
+        "src/team-engine.js:queueFinal",
+        "src/team-engine.js:settleFinal",
+        "src/team-engine.js:runUlts"
       ],
-      "test": "scripts/verify-reaction-context.cjs",
+      "test": "tests/verify-reaction-context.cjs",
       "assumptions": [
-        "Only acheronEX, imbibitorEX and fox are classified as followup-action here",
-        "The remaining deferred kinds and direct handlers are not certified as a universal queue"
+        "Automatic seeleSkill/wave/nova/box use the user-authorized standard priority; this does not convert their damage into FUA damage",
+        "Direct handlers and game-specific same-priority ties are not certified as a universal queue"
       ],
-      "derivation": "A pending Resurgence prevents ordinary Ultimate insertion, but is lower priority than a ready follow-up action. A lower-priority deferred record at the head of the array cannot block a later classified follow-up. The synthetic queue contains deferred nova followed by Acheron EX; only the follow-up executes, and the ready Seele Ultimate waits.",
+      "derivation": "A pending Resurgence prevents ordinary Ultimate insertion but not a ready follow-up action. The dormant synthetic Godslayer extra-turn record cannot block later Acheron EX. A separate explicit deferred-action override tests array-head bypass. Actual standard automatic actions retain FIFO. A reaction triggered by the first Ultimate completes before the second Ultimate, and nested Ultimate attempts cannot split its packets.",
       "expected": {
         "deferredRemaining": [
-          "nova"
+          "godslayer"
         ],
         "ultimateCountBeforeExtra": 0,
         "followupExecuted": true
@@ -686,12 +995,12 @@
         "prydwen-ultimate-window"
       ],
       "implementation": [
-        "team-engine.js:enemyActionSequence",
-        "team-engine.js:trainingAttack",
-        "team-engine.js:runUlts",
-        "team-engine.js:bossTurn"
+        "src/team-engine.js:enemyActionSequence",
+        "src/team-engine.js:trainingAttack",
+        "src/team-engine.js:runUlts",
+        "src/team-engine.js:bossTurn"
       ],
-      "test": "scripts/verify-reaction-context.cjs",
+      "test": "tests/verify-reaction-context.cjs",
       "assumptions": [
         "The two synthetic attacks are a framework control, not an invented Gepard attack pattern",
         "The existing Gepard profile continues to contain one action until section 10 validates its real pattern"
@@ -703,6 +1012,116 @@
         "secondActionWithoutControl": true,
         "secondActionOnBreak": false,
         "newSlotContinuation": false
+      }
+    },
+    {
+      "id": "ENTRY-ADDITIVE-ADVANCE",
+      "status": "verified-control",
+      "debts": [
+        "B07"
+      ],
+      "sources": [
+        "kqm-action-gauge",
+        "wiki-vonwacq-entry",
+        "prydwen-dhpt-entry"
+      ],
+      "implementation": [
+        "src/team-engine.js:entry SPD/AV loop",
+        "src/team-engine.js:timeline.advance"
+      ],
+      "test": "tests/verify-action-clock.cjs",
+      "assumptions": [
+        "Individual kit advance amounts preserve previously modeled values",
+        "The control certifies additive gauge arithmetic, not every kit/gear entry interaction"
+      ],
+      "derivation": "An initial gauge of 10000 with 40% Vonwacq and 40% kit advance leaves 2000, not 6000. At 120 SPD this gives 16.6666667 AV. Additional controls cover Moze, Hunt March, Jade, Robin, Guinaifen and Remembrance Trailblazer; each uses a neutral-to-SPD cavern set so the threshold test is not contaminated by Musketeer 6% SPD.",
+      "expected": {
+        "dhptFirstAV": 16.666666666666668,
+        "marchFirstAV": 29.166666666666668,
+        "mozeFirstAV": 25
+      }
+    },
+    {
+      "id": "ENTRY-LINEUP-SPD-THRESHOLD",
+      "status": "verified-control",
+      "debts": [
+        "B07"
+      ],
+      "sources": [
+        "wiki-start-order",
+        "wiki-vonwacq-entry"
+      ],
+      "implementation": [
+        "src/team-engine.js:entry SPD/AV loop"
+      ],
+      "test": "tests/verify-action-clock.cjs",
+      "assumptions": [
+        "115 SPD, 100 base SPD and Yukong E1 give 125 SPD",
+        "This checks the published lineup-order model; not all starting auras are position-dependent"
+      ],
+      "derivation": "With Yukong before Pela, +10% of base 100 is present when Pela checks Vonwacq, leaving 6000/125=48 AV. With Yukong after Pela, the set checks at 115 and fails; the later SPD buff gives 10000/125=80 AV. The entry event log must follow lineup order.",
+      "expected": {
+        "yukongLeftPelaFirstAV": 48,
+        "yukongRightPelaFirstAV": 80
+      }
+    },
+    {
+      "id": "ENTRY-SPARKLE-OWN-THRESHOLD",
+      "status": "verified-control",
+      "debts": [
+        "B07"
+      ],
+      "sources": [
+        "wiki-vonwacq-entry"
+      ],
+      "implementation": [
+        "src/team-engine.js:entry SPD/AV loop"
+      ],
+      "test": "tests/verify-action-clock.cjs",
+      "confirmation": {
+        "kind": "user-game-check",
+        "date": "2026-11-19",
+        "rule": "Sparkle NF E1 entry SPD buff does not enable Vonwacq from below the 120 entry threshold."
+      },
+      "assumptions": [
+        "This confirmation is specific to Sparkle NF E1 with Vonwacq, not a universal owner-internal priority rule"
+      ],
+      "derivation": "The user confirmed that 120 SPD must already be present at battle entry. Therefore 119.999 SPD checks below threshold before the +15 SPD (base 100) buff, giving 10000/134.999 AV. Exactly 120 qualifies and gives 6000/135 AV. The confirmation comes from the user; the linked Wiki establishes the set threshold, not this exact interaction.",
+      "expected": {
+        "belowThresholdAdvance": false,
+        "exactThresholdAdvance": true
+      }
+    },
+    {
+      "id": "REACTIONS-DEMI-EXTRA-CLOCK",
+      "status": "verified-control",
+      "debts": [
+        "B04",
+        "B06"
+      ],
+      "sources": [
+        "kqm-cyrene-extra",
+        "gachabase-cyrene-extra",
+        "wiki-extra-clock"
+      ],
+      "implementation": [
+        "src/team-engine.js:demiTurn",
+        "src/team-engine.js:queueFinal",
+        "src/team-engine.js:settleFinal",
+        "src/team-engine.js:runUlts"
+      ],
+      "test": "tests/verify-reaction-context.cjs",
+      "assumptions": [
+        "Demiurge action count remains recorded separately from its ordinary duration clock",
+        "This does not override Little Ica explicit per-ability duration exception"
+      ],
+      "derivation": "Demiurge gains an extra turn, so a synthetic ordinary duration counter of 2 stays at 2 after the action. Its active external buff is retained and its extra-turn count increases by one. A ready Pela Ultimate requested during memoHit waits until the complete extra action returns. Known follow-up actions are selected ahead of lower-priority deferred queue records even when no Resurgence is pending.",
+      "expected": {
+        "durationClockBefore": 2,
+        "durationClockAfter": 2,
+        "buffRetained": true,
+        "extraTurns": 1,
+        "ultimatesInsideExtra": 0
       }
     }
   ]
