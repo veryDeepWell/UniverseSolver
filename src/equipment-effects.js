@@ -5,7 +5,7 @@
   const supportsFour=id=>cavern4.includes(id);
   const dukeHitCoverage=new Set(['1005','1205','1112','1209','1314','1221','1222','1403','1406','1015','1223','1414']);
   const approximateDuke=(pack,actorId)=>counts(pack)['115']===4&&dukeHitCoverage.has(actorId);
-  const cones=['20000','20002','20005','20006','20009','21001','21003','21008','21022','21029','22009','23001','23024','23065','24001','24003'];
+  const cones=['20000','20002','20005','20006','20009','21001','21003','21008','21022','21029','22009','23001','23024','23065','23066','23067','24001','24003'];
   function coneProfile(characterId, reference, cone, ratios, data){
     const character=data.characters[characterId];
     if((!cone.baseOnly&&!cones.includes(cone.id))||data.light_cones[cone.id]?.path!==character.path||
@@ -66,6 +66,7 @@
          !Number.isInteger(cone.rank)||cone.rank<1||cone.rank>5)throw Error('Некорректный конус в боевом профиле.');
       actor.eq.cone={id:cone.id,params:data.light_cone_ranks[cone.id].params[cone.rank-1]};
       const {params}=actor.eq.cone;
+      if(cone.id==='23066')timed(actor,'icedDrink',{},3);
       if(cone.id==='20000')timed(actor,'arrows',{crit:params[0]},params[1]);
       if(cone.id==='21003'&&targets<=2)p.CriticalChanceBase=(p.CriticalChanceBase||0)+params[1];
     }
@@ -165,13 +166,22 @@
   function beforeSkill(actor){if(has(actor,'109',4))timed(actor,'lightning',{atk:.2},1);if(has(actor,'122',4)){actor.eq.scholarActive=actor.eq.skillReady;actor.eq.skillReady=false;}if(has(actor,'131',4))actor.eq.guide=Math.min(3,actor.eq.guide+1);}
   function afterSkill(actor){if(has(actor,'127',4))actor.eq.saver=Boolean(actor.memoryActive);actor.eq.scholarActive=false;}
   function beforeBasic(actor){
+    const cone=actor.eq?.cone;
+    if(cone?.id==='23066')timed(actor,'snack',{atk:cone.params[1]},2);
     if(has(actor,'134',4)&&actor.eq.basicAttackKey!==actor.actionKey){
       actor.eq.basicAttackKey=actor.actionKey;
       timed(actor,'basicAtk',{atk:.2},2);
     }
   }
   function afterBasic(actor){if(has(actor,'127',4))actor.eq.saver=Boolean(actor.memoryActive);}
-  function beforeUltimate(actor){if(has(actor,'126',4)&&actor.eq.assist>=2){actor.eq.assist=0;timed(actor,'captain',{atk:.48},1);}}
+  function coneIgnore(actor,kind){
+    const cone=actor.eq?.cone;
+    if(cone?.id!=='23066'||!['basic','ultimate'].includes(kind)||!active(actor,'icedDrink'))return 0;
+    return cone.params[2]+(active(actor,'snack')?cone.params[3]:0);
+  }
+  function beforeUltimate(actor){
+    if(actor.eq?.cone?.id==='23066')timed(actor,'icedDrink',{},3);
+    if(has(actor,'126',4)&&actor.eq.assist>=2){actor.eq.assist=0;timed(actor,'captain',{atk:.48},1);}}
   function afterUltimate(actor){if(actor.eq?.cone?.id==='24003')timed(actor,'solitaryHealing',{},actor.eq.cone.params[2]-1);if(has(actor,'104',4))timed(actor,'ice',{critDamage:.25},2);if(has(actor,'107',4))actor.eq.fireReady=true;if(has(actor,'110',4))actor.distance=Math.max(0,actor.distance-2500);if(has(actor,'122',4))actor.eq.skillReady=true;if(has(actor,'131',4))actor.eq.guide=Math.max(0,actor.eq.guide-1);}
   function boxerStack(actor){if(has(actor,'105',4)){actor.eq.attacks=Math.min(5,actor.eq.attacks+1);timed(actor,'boxer',{atk:actor.eq.attacks*.05},Infinity);}}
   function receivedAttack(actor){boxerStack(actor);}
@@ -216,5 +226,5 @@
   }
   function memoryAttack(actor){if(has(actor,'123',4))timed(actor,'memoryCrit',{critDamage:.3},2);}
   function healing(actor,target){if(has(actor,'125',4)&&target!==actor&&target._memo?.owner!==actor&&actor.eq.healTurn!==actor.turn){actor.eq.healTurn=actor.turn;timed(actor,'healerRain',{speedPct:.06},2);}}
-  root.HSR_EQUIPMENT={rulesSource:()=>installEquipment.toString(),cavern4,planar,cones,coneProfile,supportsFour,approximateDuke,counts,validate,init,modifiers,thresholdModifiers,conditional,damage,startTurn,beforeBasic,beforeSkill,afterSkill,beforeUltimate,afterUltimate,afterBasic,afterAttack,followupStart,followupDamageStart,hitStart,hitEnd,followupEnd,receivedAttack,enemyDefeated,hpLoss,debuff,assist,skillPointSpent,endTurn,has,memoryAttack,healing};
+  root.HSR_EQUIPMENT={rulesSource:()=>installEquipment.toString(),cavern4,planar,cones,coneProfile,supportsFour,approximateDuke,counts,validate,init,coneIgnore,modifiers,thresholdModifiers,conditional,damage,startTurn,beforeBasic,beforeSkill,afterSkill,beforeUltimate,afterUltimate,afterBasic,afterAttack,followupStart,followupDamageStart,hitStart,hitEnd,followupEnd,receivedAttack,enemyDefeated,hpLoss,debuff,assist,skillPointSpent,endTurn,has,memoryAttack,healing};
 })(typeof window==='undefined'?globalThis:window);

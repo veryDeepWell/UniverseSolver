@@ -15,7 +15,7 @@ function fight(ids,profiles={},scenario={}){
   }])),{...scene,focus:ids[0],...scenario},D,true);
 }
 const events=(battle,label)=>battle.events.filter(event=>event.label.startsWith(label));
-const forms=Object.keys(T.models).filter(id=>T.canonical(id)===id&&id!=='1511');
+const forms=Object.keys(T.models).filter(id=>T.canonical(id)===id);
 let checked=0;
 for(const id of forms){
   const ids=id==='1002'?['1002','1101']:[id,'1002'];
@@ -61,9 +61,10 @@ assert.throws(()=>fight(['1202','1002'],{},{prebattle:[{id:'1202',uses:5},{id:'1
 // See KQM Huohuo, Mechanics; the Novaflare talent adds a second heal.
 const frozen={id:'1002',kind:'freeze',turns:1,value:0};
 const frozenDan=fight(['1002'],{'1002':{speed:110}},{initialDebuffs:[frozen]});
-assert.equal(events(frozenDan,'Заморозка · пропуск действия').length,1);
+const frozenSkips=battle=>battle.events.filter(e=>e.actor==='1002'&&e.kind==='controlled'&&e.statuses.includes('freeze'));
+assert.equal(frozenSkips(frozenDan).length,1);
 const rescued=fight(['1002','1217'],{'1002':{speed:110}},{initialDebuffs:[frozen]});
-assert.equal(events(rescued,'Заморозка · пропуск действия').length,0);
+assert.equal(frozenSkips(rescued).length,0);
 assert.equal(events(rescued,'Очищение').length,1);
 assert.ok(events(rescued,'Очищение')[0].time<=events(rescued,'Навык Дань Хэна')[0].time);
 const manyDebuffs=Array.from({length:8},()=>({id:'1002',kind:'atkDown',turns:10,value:.01}));
@@ -77,7 +78,7 @@ assert.equal(events(partial,'Очищение').length,1);
 assert.equal(limited.breakdown.find(row=>row.id==='1217').energy,
   partial.breakdown.find(row=>row.id==='1217').energy);
 assert.throws(()=>fight(['1002'],{},{enemyEffectRes:2}),/Сопротивление/);
-assert.throws(()=>fight(['1002'],{},{initialDebuffs:[{...frozen,kind:'unknown'}]}),/начальные/);
+assert.throws(()=>fight(['1002'],{},{initialDebuffs:[{...frozen,kind:'unknown'}]}),/неподдержанное начальное ослабление/);
 const blocked=fight(['1002'],{'1002':{speed:110,crit:1,effectHit:10}},
   {enemyEffectRes:1});
 assert.equal(events(blocked,'Замедление').length,0);

@@ -5,7 +5,7 @@ const scene={targets:3,cycles:1,initialSP:3,energyPercent:0,seed:42,allowPartial
 function p(id,extra={}){return {...E.defaults(id,D),hp:5000,baseHP:1000,atk:1000,baseAtk:500,def:2000,baseDef:500,speed:100,baseSpeed:100,crit:0,critDamage:0,...extra};}
 function fight(ids,extra={},s={}){return E.simulate(ids,Object.fromEntries(ids.map(id=>[id,p(id,extra[id])])),{...scene,...s},D,true);}
 function close(a,b){assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);}
-assert.equal(Object.keys(E.models).length,98);assert.ok(newIds.every(id=>D.characters[id].rarity===5));
+assert.deepEqual(Object.keys(E.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);assert.ok(newIds.every(id=>D.characters[id].rarity===5));
 // All weaknesses exist already: SW's -20% implanted RES never applies.
 const sw=fight(['1006'],{'1006':{effectHit:1}},{targets:1});close(sw.total,1960*1.1);assert.ok(sw.events.some(e=>e.label.startsWith('Баг')));
 // Infinite, passive dummies do not manufacture Clara counters or marks.

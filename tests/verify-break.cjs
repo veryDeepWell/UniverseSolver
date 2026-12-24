@@ -7,7 +7,7 @@ const fight=(ids,extra={},scenario={})=>T.simulate(ids,Object.fromEntries(ids.ma
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 const events=(r,kind)=>r.events.filter(e=>e.kind===kind);
 const ids=['1310','1315','1317','1321','8005','1301','1214','1111','1206','1108'];
-assert.equal(Object.keys(T.models).length,98);ids.forEach(id=>assert.ok(T.models[id]));
+assert.deepEqual(Object.keys(T.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);ids.forEach(id=>assert.ok(T.models[id]));
 // A normal basic removes 10. The breaking hit's ordinary damage still sees
 // the unbroken 0.9 multiplier, including initial Toughness depletion Break DMG.
 const raw=fight(['1301'],{'1301':{policy:'basic'}},{cycles:3});
@@ -74,4 +74,4 @@ assert.equal(out.checked,12);out.top.forEach((r,i)=>near(r.total,oracle[i]));
 const hm={...input,characterId:'8005',profile:profile('8005'),context:['1310'],position:1,focus:'1310',scenario:{...input.scenario,energyPercent:100}};
 const clock=S.run(hm,{cavern:['118','118','118','118'],planar:'307'},D,true);
 assert.ok(clock.events.some(e=>e.label.startsWith('Запасной танцор')));
-console.log('Break verified: 98 entries, depletion/recovery, elemental Break, BE scaling, no crit/DMG scaling, Exo, overflow Super Break, pre-break Dahlia, efficiency, all ten on 1/3/5 targets, seeded conservation and exhaustive set rankings.');
+console.log('Break verified: depletion/recovery, elemental Break, BE scaling, no crit/DMG scaling, Exo, overflow Super Break, pre-break Dahlia, efficiency, all ten on 1/3/5 targets, seeded conservation and exhaustive set rankings.');

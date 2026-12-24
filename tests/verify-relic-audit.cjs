@@ -6,13 +6,15 @@ const D=HSR_DATA,O=HSR_OPT,G=HSR_EQUIPMENT,T=HSR_TEAM;
 const close=(actual,expected,tolerance=1e-8)=>assert.ok(Math.abs(actual-expected)<tolerance,
   `${actual} != ${expected}`);
 
-const common={HPAddedRatio:.432,AttackAddedRatio:.432,DefenceAddedRatio:.54};
+// The production 4.8 level steps retain nine decimal places. Compute the
+// three changed +15 values from the actual source constants before rounding.
+const common={HPAddedRatio:.432,AttackAddedRatio:.432,DefenceAddedRatio:.0864+15*.030240001};
 const mains={
   HEAD:{HPDelta:705.6},HAND:{AttackDelta:352.8},
   BODY:{...common,CriticalChanceBase:.324,CriticalDamageBase:.648,HealRatioBase:.345606,StatusProbabilityBase:.432},
   FOOT:{...common,SpeedDelta:25.032},
-  NECK:{...common,...Object.fromEntries(['Physical','Fire','Ice','Thunder','Wind','Quantum','Imaginary'].map(element=>[element+'AddedRatio',.388803]))},
-  OBJECT:{...common,BreakDamageAddedRatioBase:.648,SPRatioBase:.194394}
+  NECK:{...common,...Object.fromEntries(['Physical','Fire','Ice','Thunder','Wind','Quantum','Imaginary'].map(element=>[element+'AddedRatio',.062208+15*.021773001]))},
+  OBJECT:{...common,BreakDamageAddedRatioBase:.648,SPRatioBase:.031104+15*.010886001}
 };
 const rolls={
   HPDelta:[33.87,42.3375],AttackDelta:[16.935,21.16875],DefenceDelta:[16.935,21.16875],

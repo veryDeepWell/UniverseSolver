@@ -1,7 +1,7 @@
 const D=window.HSR_DATA,H=window.HSR,S=window.HSR_SUPPLEMENTS;
 const $=selector=>document.querySelector(selector);
 const esc=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const asset=path=>D.meta.asset_base+path;
+const asset=path=>H.asset(path,D);
 const pathName=id=>D.paths[id]?.name||id,elementName=id=>D.elements[id]?.name||id;
 const pathIcons={Warrior:'destruction',Rogue:'hunt',Mage:'erudition',Shaman:'harmony',Warlock:'nihility',Knight:'preservation',Priest:'abundance',Memory:'remem',Elation:'elation'};
 const elementIcons={Physical:'physical',Fire:'fire',Ice:'ice',Thunder:'lightning',Wind:'wind',Quantum:'quantum',Imaginary:'imaginary'};
@@ -21,7 +21,7 @@ function filterButtons(container,key,options){
 filterButtons('elements','element',[['','Все стихии'],...Object.keys(D.elements).map(id=>[id,elementName(id),icon('element',id)])]);
 filterButtons('set-kinds','kind',[['','Все наборы'],['cavern','Пещерные'],['planar','Планарные']]);
 for(const nav of document.querySelectorAll('[data-section]'))nav.querySelector('small').textContent=groups[nav.dataset.section].length;
-$('#data-version').textContent=`StarRailRes · ${D.meta.revision.slice(0,8)} · загружено ${new Date(D.meta.generated_at).toLocaleDateString('ru-RU')}`;
+$('#data-version').textContent=`HSR ${D.meta.game_version} · ${D.meta.release_revision.slice(0,8)} · StarRailRes + TurnBasedGameData`;
 $('#data-version').title='Полнота и актуальность ограничены снимком источника; записи не подтверждают дату выхода персонажа.';
 function itemName(item){return section==='characters'?H.characterName(item,D.paths):item.name;}
 function route(){
@@ -81,6 +81,9 @@ function openDetail(c,kind=section){
   $('#profile-name').textContent=kind==='characters'?H.characterName(c,D.paths):c.name;$('#profile-meta').textContent=kind==='characters'?`${elementName(c.element)} · ${pathName(c.path)} · ${c.rarity} ★`:kind==='cones'?`${pathName(c.path)} · ${c.rarity} ★`:(setKinds[c.id]==='planar'?'Планарные украшения':'Пещерные реликвии');
   $('#profile-image').hidden=false;$('#profile-image').src=recordArt(c);$('#profile-image').onerror=()=>{$('#profile-image').hidden=true;};$('#detail-label').textContent=titles[kind].toLocaleUpperCase('ru');
   $('#character-sources').innerHTML=kind==='characters'?`<a href="${esc(prydwenUrl(c))}" target="_blank" rel="noreferrer">Гайд Prydwen ↗</a><a href="${esc(D.meta.source)}" target="_blank" rel="noreferrer">Данные: StarRailRes ↗</a>`:'';
+  if(['1511','1514','1515','23066','23067'].includes(c.id)){
+    $('#character-sources').innerHTML=`<a href="https://github.com/DimbreathBot/TurnBasedGameData/tree/${esc(D.meta.release_revision)}" target="_blank" rel="noreferrer">Таблицы HSR 4.8 ↗</a>`;
+  }
   if(c.kit&&c.previewSource){
     $('#character-sources').innerHTML=`<a href="${esc(c.source)}" target="_blank" rel="noreferrer">Данные версии 4.7 ↗</a>`;
     $('#detail-content').innerHTML=`${window.USPlan.supports(c.id)?'<button type="button" class="primary optimize-character" id="plan-aeon">Подобрать команду для персонажа →</button>':''}
@@ -139,7 +142,7 @@ function characterDetail(c){
     $('#detail-content').prepend(start);
   }
   bindStats(D.character_promotions[c.id]);
-  for(const id of enhanced?c.skills.filter(id=>id.startsWith(prefix)):c.skills){const skill=D.character_skills[id];if(!skill)continue;const max=skill.params?.length||1,defaultLevel=H.skillCap(c,skill,D);const block=document.createElement('article');block.className='data-block';block.innerHTML=`<div class="skill-heading"><div class="skill-title"><img class="skill-icon" src="${esc(asset(skill.icon))}" alt="" loading="lazy"><div><h4>${esc(skill.name)}</h4><div class="data-meta">${esc([skill.type_text,skill.effect_text].filter(Boolean).join(' · '))}</div></div></div><label>Ур. <select aria-label="Уровень: ${esc(skill.name)}">${Array.from({length:max},(_,i)=>`<option value="${i}" ${i===defaultLevel-1?'selected':''}>${i+1}</option>`).join('')}</select></label></div><p class="game-text"></p><details><summary>Числовые параметры</summary><div class="parameter-list"></div></details>${S.skill_parameters[id]?`<a class="fact-source" href="${esc(S.skill_parameters[id].source)}" target="_blank" rel="noreferrer">Порог HP уточнён по Prydwen ↗</a>`:''}`;
+  for(const id of enhanced?c.skills.filter(id=>id.startsWith(prefix)):c.skills){const skill=D.character_skills[id];if(!skill||(!skill.desc&&!skill.simple_desc))continue;const max=skill.params?.length||1,defaultLevel=H.skillCap(c,skill,D);const block=document.createElement('article');block.className='data-block';block.innerHTML=`<div class="skill-heading"><div class="skill-title"><img class="skill-icon" src="${esc(asset(skill.icon))}" alt="" loading="lazy"><div><h4>${esc(skill.name)}</h4><div class="data-meta">${esc([skill.type_text,skill.effect_text].filter(Boolean).join(' · '))}</div></div></div><label>Ур. <select aria-label="Уровень: ${esc(skill.name)}">${Array.from({length:max},(_,i)=>`<option value="${i}" ${i===defaultLevel-1?'selected':''}>${i+1}</option>`).join('')}</select></label></div><p class="game-text"></p><details><summary>Числовые параметры</summary><div class="parameter-list"></div></details>${S.skill_parameters[id]?`<a class="fact-source" href="${esc(S.skill_parameters[id].source)}" target="_blank" rel="noreferrer">Порог HP уточнён по Prydwen ↗</a>`:''}`;
     const update=()=>{const params=H.skillParams(skill,Number(block.querySelector('select').value),S);block.querySelector('.game-text').textContent=H.describe(skill.desc,params);block.querySelector('.parameter-list').textContent=params.length?Array.from(params,(value,i)=>value===undefined?null:`#${i+1}: ${H.number(value,6)}`).filter(Boolean).join(' · '):'Нет отдельных параметров.';};block.querySelector('select').addEventListener('change',update);update();$('#skills').append(block);
   }
   for(const id of enhanced?c.skill_trees.filter(id=>id.startsWith(prefix)):c.skill_trees){const trace=D.character_skill_trees[id];if(!trace)continue;const properties=trace.levels?.flatMap(l=>l.properties||[])||[];if(!trace.desc&&!properties.length)continue;$('#traces').insertAdjacentHTML('beforeend',textBlock(trace.name||'Бонус характеристики',H.describe(trace.desc,trace.params?.[0]||[])+(properties.length?'\n'+properties.map(propertyText).join('\n'):''),trace.levels?.[0]?.promotion?`Возвышение ${trace.levels[0].promotion}`:''));}

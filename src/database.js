@@ -9,5 +9,6 @@
   const characterName=(c,paths)=>c.name.includes('{NICKNAME}')?`Первопроходец · ${paths[c.path]?.name||c.path} · ${Number(c.id)%2?'муж.':'жен.'}`:c.name;
   function skillParams(skill,index,supplements={}){const params=[...(skill.params?.[index]||[])];for(const [position,value] of Object.entries(supplements.skill_parameters?.[skill.id]?.values||{}))params[Number(position)]=value;return params;}
   function skillCap(character,skill,data){const trace=character.skill_trees.map(id=>data.character_skill_trees[id]).find(t=>t?.level_up_skills?.some(s=>s.id===skill.id));return Math.min(skill.params?.length||1,trace?.max_level||(skill.type==='Normal'?6:10));}
-  root.HSR={number,clean,describe,stats,minimumPromotion,relicKind,characterName,skillParams,skillCap};
+  const asset=(path,data)=>path?.startsWith('https://i.gachabase.net/')?path:data.meta.asset_base+path;
+  root.HSR={asset,number,clean,describe,stats,minimumPromotion,relicKind,characterName,skillParams,skillCap};
 })(typeof window==='undefined'?globalThis:window);

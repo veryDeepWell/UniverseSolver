@@ -5,7 +5,7 @@ const scene={targets:1,cycles:3,initialSP:3,energyPercent:0,seed:42,toughness:0,
 const p=(id,x={})=>({...T.defaults(id,D),hp:5000,baseHP:1000,atk:1000,baseAtk:500,def:2000,baseDef:500,speed:100,baseSpeed:100,crit:0,critDamage:0,...x});
 const fight=(ids,extra={},sc={})=>T.simulate(ids,Object.fromEntries(ids.map(id=>[id,p(id,extra[id])])),{...scene,...sc},D,true);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,`${a} != ${b}`);
-assert.equal(Object.keys(D.characters).length,98);assert.equal(Object.keys(T.models).length,98);assert.deepEqual(Object.keys(T.models).sort(),Object.keys(D.characters).sort());assert.equal(new Set(Object.keys(T.models).map(T.canonical)).size,93);
+assert.equal(Object.keys(D.characters).length,101);assert.deepEqual(Object.keys(T.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);assert.deepEqual(Object.keys(T.models).sort(),Object.keys(D.characters).sort());assert.equal(new Set(Object.keys(T.models).map(T.canonical)).size,96);
 // Gender aliases must remap profiles, output owners, journal and initial stats;
 // an unused saved opposite-gender profile cannot override the selected one.
 for(const [female,male] of Object.entries(T.aliases)){
@@ -58,4 +58,4 @@ for(const id of Object.keys(D.characters))for(const targets of [1,5]){
 }
 const input={characterId:'1510',profile:p('1510'),context:['1512','1513','1203'],contextProfiles:{},position:0,focus:'1510',caverns:['123','125'],planars:['318','320'],mixed:true,scenario:{...scene,targets:3,cycles:4,toughness:120,externalDebuffs:0}};
 const search=S.createSearch(input,D);let out;do{out=search.step(2);}while(!out.done);const oracle=S.packs(input.caverns,input.planars,true,D,'1510').map(pack=>S.run(input,pack,D).total).sort((a,b)=>b-a);out.top.forEach((r,i)=>near(r.total,oracle[i]));
-console.log('Final roster verified: all 98 catalog entries / 93 mechanics, gender-profile equivalence and constraints, Cyrene Odes/resource Ultimates, Evanescia energy conversion, Wolf100 packets, Nova assist/Ultimate, Summeretto clocks, Waveflair FUA, 196 team fights plus 196 solo fights, conservation and set-search oracle.');
+console.log('Final roster verified: all 101 catalog entries / 96 mechanics, gender-profile equivalence and constraints, Cyrene Odes/resource Ultimates, Evanescia energy conversion, Wolf100 packets, Nova assist/Ultimate, Summeretto clocks, Waveflair FUA, 196 team fights plus 196 solo fights, conservation and set-search oracle.');

@@ -93,5 +93,6 @@ const owners=Object.keys(T.models).filter(id=>!T.aliases[id]);
 const candidates=Object.values(D.character_skills).filter(skill=>/Attack|Blast|Bounce/.test(skill.effect||'')&&owners.some(owner=>(D.characters[owner].skills||[]).includes(skill.id)||skill.id.startsWith(owner)||skill.id.startsWith('1'+owner)));
 assert.deepEqual(inventory.abilities.map(e=>e.abilityId).sort(),candidates.map(e=>e.id).sort());
 for(const [id,plan]of Object.entries(T.packetPlans))assert.deepEqual(inventory.abilities.find(e=>e.abilityId===id).packets,plan.packets);
-assert.ok(inventory.supplementalForms.some(e=>e.id==='1511'));
+assert.deepEqual(inventory.supplementalForms,[]);
+assert.equal(inventory.releaseRevision,D.meta.release_revision);
 console.log('Verified independent packets, toughness, crits, snapshots, dead-target policies, cone eligibility, kill provenance and complete packet-review inventory.');

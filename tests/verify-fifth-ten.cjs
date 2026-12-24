@@ -6,7 +6,7 @@ const scene={targets:1,cycles:1,initialSP:3,energyPercent:0,seed:42,allowPartial
 const p=(id,x={})=>({...T.defaults(id,D),hp:5000,baseHP:1000,atk:1000,baseAtk:500,def:2000,baseDef:500,speed:100,baseSpeed:100,crit:0,critDamage:0,breakEffect:0,...x});
 const fight=(ids,extra={},sc={})=>T.simulate(ids,Object.fromEntries(ids.map(id=>[id,p(id,extra[id])])),{...scene,...sc},D,true);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
-assert.equal(Object.keys(T.models).length,98);newIds.forEach(id=>assert.ok(T.models[id]));
+assert.deepEqual(Object.keys(T.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);newIds.forEach(id=>assert.ok(T.models[id]));
 // Separate Paths/forms cannot be assembled into an impossible team. Pools
 // may contain alternatives; the search must filter the combinations instead.
 assert.throws(()=>fight(['8001','8005']),/один Путь/);assert.throws(()=>fight(['1001','1224']),/один Путь/);
@@ -69,4 +69,4 @@ assert.ok(['123','125','127'].every(id=>G.cavern4.includes(id)));assert.ok(G.pla
 const input={characterId:'1402',profile:p('1402'),context:['1409','1313','1203'],contextProfiles:{},position:0,focus:'1402',caverns:['123','127'],planars:['318','320'],mixed:true,scenario:{...scene,cycles:3,toughness:120,externalDebuffs:0}};
 const search=S.createSearch(input,D);let out;do{out=search.step(2);}while(!out.done);assert.equal(out.checked,6);const oracle=S.packs(input.caverns,input.planars,true,D,'1402').map(pack=>S.run(input,pack,D).total).sort((a,b)=>b-a);out.top.forEach((r,i)=>near(r.total,oracle[i]));
 const invalid={...input,characterId:'8001',focus:'8001',profile:p('8001'),context:['8005']};assert.throws(()=>S.createSearch(invalid,D),/один Путь/);
-console.log('Fifth ten verified: 98 entries, level-6 memosprites, independent HP/SPD, joint attacks, overheal caps, Ica tally, Phainon 8-action retreat, SP-free Skills, old four-stars, form compatibility, seeded conservation and exhaustive memory-set ranking.');
+console.log('Fifth ten verified: level-6 memosprites, independent HP/SPD, joint attacks, overheal caps, Ica tally, Phainon 8-action retreat, SP-free Skills, old four-stars, form compatibility, seeded conservation and exhaustive memory-set ranking.');

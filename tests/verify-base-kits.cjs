@@ -446,7 +446,8 @@ assert.notEqual(yanFollow[0].action,events(yanBattle,'Навык Яньцина'
 
 const aliases={'8002':'8001','8004':'8003','8006':'8005','8008':'8007','8010':'8009'};
 const audited=new Set([...Object.keys(maxLevel),...Object.keys(laterKits),dan,yanqing,tb]);
-assert.deepEqual([...audited].sort(),Object.keys(D.characters).filter(id=>!aliases[id]).sort());
+// The 4.7/4.8 additions have separate kit fixtures in verify-aeon and verify-release48.
+assert.deepEqual([...audited,'1511','1514','1515'].sort(),Object.keys(D.characters).filter(id=>!aliases[id]).sort());
 assert.equal(audited.size+Object.keys(aliases).length,98);
 
 const sparkle='1306';

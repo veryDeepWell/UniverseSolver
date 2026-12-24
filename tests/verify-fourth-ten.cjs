@@ -6,7 +6,7 @@ const scene={targets:1,cycles:1,initialSP:3,energyPercent:0,seed:42,allowPartial
 const profile=(id,extra={})=>({...T.defaults(id,D),hp:8000,baseHP:1200,atk:1000,baseAtk:500,def:1000,baseDef:500,speed:100,baseSpeed:100,crit:0,critDamage:0,breakEffect:0,...extra});
 const fight=(team,extra={},sc={})=>T.simulate(team,Object.fromEntries(team.map(id=>[id,profile(id,extra[id])])),{...scene,...sc},D,true);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
-assert.equal(Object.keys(T.models).length,98);ids.forEach(id=>assert.ok(T.models[id]));
+assert.deepEqual(Object.keys(T.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);ids.forEach(id=>assert.ok(T.models[id]));
 // Archer spends 2 SP per active Skill. The first two Skills in one turn
 // have +0%/+100% skill damage. E0 cannot refund the E1's two extra SP.
 const archer=fight(['1015'],{},{initialSP:5});
@@ -80,4 +80,4 @@ const search=S.createSearch(input,D);let result;do{result=search.step(2);}while(
 const oracle=S.packs(input.caverns,input.planars,true,D,'1014').map(pack=>S.run(input,pack,D).total).sort((a,b)=>b-a);assert.equal(result.checked,12);result.top.forEach((r,i)=>near(r.total,oracle[i]));
 assert.equal(HSR_EQUIPMENT.supportsFour('115'),true);
 assert.ok(HSR_EQUIPMENT.approximateDuke({cavern:Array(4).fill('115'),planar:'306'},'1223'));
-console.log('Fourth ten verified: 98 entries, Saber overflow, Archer SP chains, Mydei HP/extra actions, Cerydra copy before original, Souldragon timeline, Qingque hand, Yukong/Hanya timing, Moze absence, March charges, conservation, seeded 1/3/5-target fights and exhaustive set rankings.');
+console.log('Fourth ten verified: Saber overflow, Archer SP chains, Mydei HP/extra actions, Cerydra copy before original, Souldragon timeline, Qingque hand, Yukong/Hanya timing, Moze absence, March charges, conservation, seeded 1/3/5-target fights and exhaustive set rankings.');

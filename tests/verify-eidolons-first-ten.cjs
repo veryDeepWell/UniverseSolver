@@ -8,7 +8,7 @@ const data=HSR_DATA, team=HSR_TEAM;
 const batch=['1009','1202','1303','1217','1304','1208','1225','1301','1106','1305'];
 const scenario={targets:3,cycles:8,initialSP:3,energyPercent:50,seed:42,toughness:90,enemyLevel:95,externalDebuffs:2,enemyAttacks:'training'};
 assert.ok(team.eidolonModels.size>=18);
-assert.equal(new Set(Object.keys(team.models).map(team.canonical)).size,94);
+assert.equal(new Set(Object.keys(team.models).map(team.canonical)).size,96);
 assert.ok(batch.every(id=>team.eidolonModels.has(id)));
 
 for(const id of batch){

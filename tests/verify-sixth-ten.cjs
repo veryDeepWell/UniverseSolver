@@ -6,7 +6,7 @@ const scene={targets:1,cycles:3,initialSP:3,energyPercent:0,seed:42,allowPartial
 const p=(id,x={})=>({...T.defaults(id,D),hp:5000,baseHP:1000,atk:1000,baseAtk:500,def:2400,baseDef:500,speed:100,baseSpeed:100,crit:0,critDamage:0,...x});
 const fight=(ids,extra={},sc={})=>T.simulate(ids,Object.fromEntries(ids.map(id=>[id,p(id,extra[id])])),{...scene,...sc},D,true);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
-assert.equal(Object.keys(T.models).length,98);ids.forEach(id=>assert.ok(T.models[id]));
+assert.deepEqual(Object.keys(T.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);ids.forEach(id=>assert.ok(T.models[id]));
 assert.throws(()=>fight(['8007','8009']),/один Путь/);assert.equal(T.compatible(['8001','8010']),false);
 assert.throws(()=>T.validateStats(p('1502',{elation:Infinity})),/Радость/);
 // Aha has a distinct clock: 80 + 1/5 the fastest Elation SPD.
@@ -56,4 +56,4 @@ for(const id of ids)for(const targets of [1,5])for(const toughness of [0,120]){
 }
 const input={characterId:'1502',profile:p('1502'),context:['1501','1503','1313'],contextProfiles:{},position:0,focus:'1501',caverns:['123','125'],planars:['318','320'],mixed:true,scenario:{...scene,cycles:3,toughness:120,externalDebuffs:0}};
 const search=S.createSearch(input,D);let out;do{out=search.step(2);}while(!out.done);const oracle=S.packs(input.caverns,input.planars,true,D,'1502').map(pack=>S.run(input,pack,D).total).sort((a,b)=>b-a);out.top.forEach((r,i)=>near(r.total,oracle[i]));
-console.log('Sixth ten verified: 98 entries, Aha clock, Elation formula, independent Certified Banger durations, Mem charge/true damage, Evernight sacrifice, Ashveil refunds, Mortenax HP, Rin/Archer and Gilgamesh/Saber joint attacks, conservation and exhaustive set ranking.');
+console.log('Sixth ten verified: Aha clock, Elation formula, independent Certified Banger durations, Mem charge/true damage, Evernight sacrifice, Ashveil refunds, Mortenax HP, Rin/Archer and Gilgamesh/Saber joint attacks, conservation and exhaustive set ranking.');

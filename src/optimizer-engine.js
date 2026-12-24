@@ -146,7 +146,7 @@
     const critBuild=['atk','hp','def'].includes(archetype);
     const scale={hp:'HPAddedRatio',def:'DefenceAddedRatio'}[archetype]||'AttackAddedRatio';
     const critSupport=['1101','1306','1313','1511'].includes(id);
-    const attackSupport=['1202','1203','1309'].includes(id);
+    const attackSupport=['1515','1202','1203','1309'].includes(id);
     const mains=['HPDelta','AttackDelta',
       critBuild?'CriticalChanceBase':critSupport?'CriticalDamageBase':archetype==='dot'?'StatusProbabilityBase':attackSupport?scale:'HPAddedRatio',
       (critBuild||speedBudget!==undefined)&&boots==='scaling'?scale:'SpeedDelta',

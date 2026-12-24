@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
     ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
   const name = id => H.characterName(D.characters[id], D.paths);
-  const asset = path => esc(D.meta.asset_base + path);
+  const asset = path => esc(H.asset(path,D));
   const number = (value, digits = 2) => H.number(value, digits);
   const steps = {
     team: ['Кого взять к персонажу?', 'Собери команду вокруг героя.'],
@@ -27,7 +27,7 @@
     1218:'23029',1221:'23030',1220:'23031',1222:'23032',1317:'23033',1313:'23034',1225:'23035',
     1402:'23036',1401:'23037',1403:'23038',1404:'23039',1407:'23040',1405:'23041',1409:'23042',
     1406:'23043',1408:'23044',1014:'23045',1015:'23046',1410:'23047',1412:'23048',1413:'23049',1321:'23050',
-    1414:'23051',1415:'23052',1502:'23053',1501:'23054',1505:'23055',1504:'23056',1511:'23065'
+    1414:'23051',1415:'23052',1502:'23053',1501:'23054',1505:'23055',1504:'23056',1511:'23065',1514:'23066',1515:'23067'
   };
   const tiers = [
     ['early', 'Ранний · сюжет и мир'],
@@ -237,7 +237,7 @@
         <form data-form="prebattle">
           <h3>Подготовка к бою</h3>
           <label>Кто начинает бой обычной атакой<select name="entryId">${members().map(id=>`<option value="${id}" ${state.scenario.entryId===id?'selected':''}>${esc(name(id))}</option>`).join('')}</select></label>
-          <div class="plan-fields">${members().filter(id=>id!=='1511').map(id=>{
+          <div class="plan-fields">${members().map(id=>{
             const saved=state.scenario.prebattle?.find(step=>step.id===id);
             const type=T.techniqueType(id);
             return `<div><label class="plan-check"><input type="checkbox" name="technique" value="${id}" ${saved?'checked':''}>${esc(name(id))} · ${{attack:'начинает бой',domain:'пространство',prepare:'подготовка'}[type]}</label>

@@ -5,7 +5,7 @@ const scene={targets:3,cycles:1,initialSP:3,energyPercent:0,seed:42,allowPartial
 const p=(id,extra={})=>({...E.defaults(id,D),hp:5000,baseHP:1000,atk:1000,baseAtk:500,def:2000,baseDef:500,speed:100,baseSpeed:100,crit:0,critDamage:0,...extra});
 const fight=(team,profiles={},s={})=>E.simulate(team,Object.fromEntries(team.map(id=>[id,p(id,profiles[id])])),{...scene,...s},D,true);
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
-assert.equal(Object.keys(E.models).length,98);assert.ok(ids.every(id=>D.characters[id].rarity===5));
+assert.deepEqual(Object.keys(E.models).sort(),require('../scripts/fixtures/roster-4.8.json').characters);assert.ok(ids.every(id=>D.characters[id].rarity===5));
 // Yunli has no incoming attacks, but a missed Parry still produces Slash;
 // her trace replaces the next missed Slash with Cull. Two stored charges
 // spend 120 each, not the full 240 energy bar.

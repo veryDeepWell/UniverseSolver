@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-21",
+  "reviewedAt": "2026-12-24",
   "scope": "Independent foundation, action-clock and packet/provenance controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
   "recordContract": {
     "required": [
@@ -267,18 +267,54 @@
       "section": "Entry order / Relic Sets",
       "branch": "Indexed full section retrieved 2026-11-19",
       "fact": "Entry SPD/AV effects resolve left-to-right. Vonwacq advances by 40% at 120 SPD. Per-owner internal ordering cannot be inferred from lineup order."
+    },
+    "release-48": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/tree/dde48a7383175f4f12782d145f57c3054d3a5c93",
+      "section": "AvatarSkillConfig, Avatar_Ellen_00_Ability, Avatar_Astra_00_Ability",
+      "branch": "OSPRODWin4.8.0, 2026-12-24",
+      "fact": "Levelled coefficients, hit splits and costs of Ellen and Astra."
     }
   },
   "controls": [
     {
       "id": "SECTION-07-STATUS-CONTROL",
-      "status": "needs-verification",
-      "debts": ["F04","F05","F06","F07","F08","F09"],
-      "sources": ["wiki-status-res-07","wiki-dispels-07","kqm-pela-dispel-07","prydwen-luocha-dispel-07"],
-      "implementation": ["src/team-engine.js:statusRules","src/team-engine.js:validateStatusScenario","src/team-engine.js:effectChance","src/team-engine.js:inflictAllyDebuff","src/team-engine.js:controlTurn","src/team-engine.js:cleanse","src/team-engine.js:cleanseControl","src/team-engine.js:dispelEnemy","src/team-engine.js:tickAllyDots","src/planner.js"],
-      "test": ["tests/verify-status-control.cjs","tests/verify-training.cjs","tests/verify-counter-queue.cjs","tests/verify-section-four.cjs"],
+      "status": "verified-control",
+      "executionReport": "artifacts/test-results/run-2026-12-24T19-15-11-616Z-a69b80.json",
+      "debts": [
+        "F04",
+        "F05",
+        "F06",
+        "F07",
+        "F08",
+        "F09"
+      ],
+      "sources": [
+        "wiki-status-res-07",
+        "wiki-dispels-07",
+        "kqm-pela-dispel-07",
+        "prydwen-luocha-dispel-07"
+      ],
+      "implementation": [
+        "src/team-engine.js:statusRules",
+        "src/team-engine.js:validateStatusScenario",
+        "src/team-engine.js:effectChance",
+        "src/team-engine.js:inflictAllyDebuff",
+        "src/team-engine.js:controlTurn",
+        "src/team-engine.js:cleanse",
+        "src/team-engine.js:cleanseControl",
+        "src/team-engine.js:dispelEnemy",
+        "src/team-engine.js:tickAllyDots",
+        "src/planner.js"
+      ],
+      "test": [
+        "tests/verify-prebattle.cjs",
+        "tests/verify-status-control.cjs",
+        "tests/verify-training.cjs",
+        "tests/verify-counter-queue.cjs",
+        "tests/verify-section-four.cjs"
+      ],
       "assumptions": [
-        "No test, syntax check or linter was executed by the agent; implementation awaits user execution",
+        "2026-12-24: control suite passed on engine 51, not an external validation of every status interaction",
         "User confirmation 2026-11-21: single cleanse prioritizes removable control, otherwise newest removable debuff; enemy dispel removes newest removable buff. Unremovable entries are skipped without consuming the removal count. This confirmation does not establish priority between multiple control types",
         "Dispel resolves before the skill damage for Pela, Luka and Luocha; broad kit-level ordering and Pela's A6 damage bonus remain individual kit coverage",
         "Generic active controls supported here: freeze, imprisonment, entangle and active strongReverberation. Other control IDs are rejected explicitly, not simulated as Freeze",
@@ -290,7 +326,18 @@
         "Enemy buffs configured by the scenario are reapplied when the existing Gepard phase resets its slots; this is a fixture policy, not certification of live Gepard buffs"
       ],
       "derivation": "Chance oracle: 1.5*(1+.2)*(1-.4)*(1-.5)*(1-.25)=.405. A 200% base chance with .4 Effect RES, .5 control RES and .2 specific Freeze RES gives .48. Immunity returns zero before clamping. Equal-level DEF with +100% defense bonus yields 1000/3 from 1000 base, then 50% mitigation yields 1000/6; removing that DEF bonus leaves 250. Training incoming power 1000 at DEF 1000 yields 500 HP loss without an attack counter.",
-      "expected": {"implementationComplete": true,"executionValidated": false,"chance": 0.405,"specificFreezeChance": 0.48,"beforeDispel": 166.66666666666666,"afterDispel": 250,"incomingTrainingLoss": 500,"selectionOrderConfirmed": true,"selectionOrderConfirmation": "User reply 2026-11-21; not an independently observed game trace"}
+      "expected": {
+        "implementationComplete": true,
+        "executionValidated": true,
+        "specificFreezeWithPela": 0.528,
+        "chance": 0.405,
+        "specificFreezeChance": 0.48,
+        "beforeDispel": 166.66666666666666,
+        "afterDispel": 250,
+        "incomingTrainingLoss": 500,
+        "selectionOrderConfirmed": true,
+        "selectionOrderConfirmation": "User reply 2026-11-21; not an independently observed game trace"
+      }
     },
     {
       "id": "SECTION-06-BREAK-LIFECYCLE",
@@ -1122,6 +1169,30 @@
         "buffRetained": true,
         "extraTurns": 1,
         "ultimatesInsideExtra": 0
+      }
+    },
+    {
+      "id": "RELEASE-48-ELLEN",
+      "status": "verified-control",
+      "debts": [
+        "C01",
+        "C02"
+      ],
+      "sources": [
+        "release-48"
+      ],
+      "implementation": [
+        "src/team-engine.js:releasePackets"
+      ],
+      "test": "tests/verify-release48.cjs",
+      "assumptions": [
+        "One target, no DEF, resistance, crits or break, 1000 ATK, SPD 80, 150 AV. No outside buffs."
+      ],
+      "derivation": "Three Sharkboo attacks at 600% plus one marked dive at 400% and two bounces at 200% with 20% vulnerability. 18000 + 8000 x 1.2.",
+      "expected": {
+        "damage": 27600,
+        "energy": 35,
+        "sp": 3
       }
     }
   ]

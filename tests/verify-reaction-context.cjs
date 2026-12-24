@@ -11,6 +11,39 @@ function probe(body,ids=['1106','1220'],profiles={},scenario={}){
   return context.HSR_TEAM.simulate(ids,stats,{focus:ids[0],targets:1,cycles:1,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true,...scenario},HSR_DATA,true);
 }
 const setup="const a=actors[0];a.actionKind='skill';beginAction(a);turnOwner=a;turnSPSpent=2;const key=a.actionKey;a.arcanaProcs={0:2};a.breakHits={0:7};a.attackTargets=new Set([0]);";
+// Acheron's EX reaction is spent on execution. Control blocks the first
+// opportunity, cleansing permits the next one, and a third cannot proc it again.
+const ex=probe(`
+  const a=actors[0],w=actors[1];
+  w.debuffs=[{kind:'freeze',value:0,expires:2}];
+  function attempt(){
+    dummies[0].knots=1;
+    beginAction(a);a.actionKind='basic';hit(a,1,[0],'EX trigger');afterAttack(a);settleFinal();
+  }
+  attempt();cleanseControl(w,a);attempt();attempt();
+`,['1002','1308'],{'1308':{exEidolon:true}});
+assert.deepEqual(Array.from(ex.events.filter(e=>e.reaction==='acheronEX'&&['reaction-skipped','reaction-start'].includes(e.kind)),e=>e.reason||e.kind),['controlled','reaction-start']);
+assert.equal(ex.breakdown.find(x=>x.id==='1308').followups,1);
+// Production 4.8 regressions. Rin has 24 gems, converts two SP (2 x 3),
+// then copy and original each bounce 30/3 times. Only one E1 grant.
+const rinCode=`const a=actors[0],c=actors[1];c.merit=a.id;c.cCharge=6;a.gems=24;beginAction(a);sixthRegular(a);
+record(a,'Gem ledger',0,'probe',null,{gems:a.gems,shadow:a.rinShadow,sp});`;
+const rinPair=probe(rinCode,['1508','1412'],{1508:{eidolon:1,policy:'skill'}},{initialSP:4});
+const ledger=rinPair.events.find(e=>e.label==='Gem ledger');
+assert.deepEqual([ledger.gems,ledger.shadow,ledger.sp,ledger.energy],[0,30,2,30]);
+assert.equal(rinPair.events.filter(e=>e.label==='Рин · отскок камня').length,20);
+assert.equal(rinPair.events.filter(e=>e.label==='Рин E1 · теневые камни').length,1);
+const swan=probe("dummies[1].arcana={owner:'1307'};dotHit(1,'arcana',1,'probe',true)",['1307'],{1307:{novaflare:true}},{targets:3,enemyLevel:80});
+const arcana=swan.events.filter(e=>e.kind==='damage-calculation').slice(0,3);
+assert.equal(arcana.length,3);
+for(const hit of arcana)assert.ok(Math.abs(hit.factors.defense-1/(2-.208-.20))<1e-8);
+const yao=probe("sixthUlt(actors[1]);record(actors[0],'Immediate SP',0,'probe')",['1502','8009']);
+const immediate=yao.events.filter(e=>e.time===0&&e.actor==='1502'&&e.kind==='damage-calculation');
+assert.equal(immediate.filter(e=>e.attackLabel==='Яо Гуан · огни счастья').length,1);
+assert.equal(immediate.filter(e=>e.attackLabel==='Яо Гуан · отскок Радости').length,5);
+assert.equal(yao.events.find(e=>e.label==='Immediate SP').sp,2);
+const archer=probe('', ['1015'],{},{targets:3,prebattle:[{id:'1015'}]});
+assert.equal(archer.events.filter(e=>e.kind==='damage-calculation'&&e.attackLabel==='Техника · Арчер').length,3);
 // Real nested Feixiao FUA commits damage but resumes the original action.
 const nested=probe(setup+"feixiaoFollow(actors[1],0);settleFinal();record(a,'Context restored',0,'probe',null,{sameActor:activeActor===a,sameOwner:turnOwner===a,key:a.actionKey,expected:key,arcana:a.arcanaProcs[0],breakHits:a.breakHits[0],targetCount:a.attackTargets.size,spent:turnSPSpent});");
 const resumed=nested.events.find(e=>e.label==='Context restored');

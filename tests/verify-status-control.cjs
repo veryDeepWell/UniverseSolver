@@ -10,15 +10,21 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
 function probe(body,{ids=['1106'],scenario={},profiles={}}={}){
   assert.ok(source.includes(marker));const c={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT};c.window=c;vm.createContext(c);
   vm.runInContext(source.replace(marker,marker.replace('runUlts();',"const a=actors[0];beginAction(a);a.actionKind='skill';"+body+";record(a,'Status fixture end',0,'probe');runUlts();")),c);
-  const p=Object.fromEntries(ids.map(id=>[id,{...T.defaults(id,D),speed:1,hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,effectHit:0,policy:'basic',...profiles[id]}]));
+  // No natural turn in 150 AV, even after Freeze. Imprisonment still leaves positive SPD.
+  const p=Object.fromEntries(ids.map(id=>[id,{...T.defaults(id,D),speed:30,hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,effectHit:0,policy:'basic',...profiles[id]}]));
   const result=c.HSR_TEAM.simulate(ids,p,{focus:ids[0],targets:1,cycles:1,enemyLevel:80,toughness:0,initialSP:3,energyPercent:0,seed:42,audit:true,allowPartial:true,...scenario},D,true);
   const end=result.events.findIndex(e=>e.label==='Status fixture end');assert.ok(end>=0);return result.events.slice(0,end);
 }
 const find=(events,label)=>{const x=events.find(e=>e.label===label);assert.ok(x,label);return x;};
 near(R.chance(1.5,.2,.4,.5,.25),.405);
 near(R.chance(9,0,1),0);near(R.chance(9,0,0),1);
-const probability=probe("record(a,'Chances',0,'probe',null,{f:effectChance(a,2,0,'freeze'),normal:effectChance(a,2,0),other:effectChance(a,2,1,'freeze')});",{scenario:{targets:2,enemyStatusProfiles:[{effectRes:.4,controlRes:.5,statusRes:{freeze:.2}},{effectRes:0,immunities:['control']}]}});
-near(find(probability,'Chances').f,.48);near(find(probability,'Chances').normal,1);near(find(probability,'Chances').other,0);
+for(const [ids,ehr,expected] of [[['1002'],0,.48],[['1106'],.1,.528],[['1002','1106'],.1,.528]]){
+  const probability=probe("record(a,'Chances',0,'probe',null,{ehr:stat(a).effectHit,f:effectChance(a,2,0,'freeze'),normal:effectChance(a,2,0),other:effectChance(a,2,1,'freeze')});",{ids,scenario:{targets:2,enemyStatusProfiles:[{effectRes:.4,controlRes:.5,statusRes:{freeze:.2}},{effectRes:0,immunities:['control']}]}});
+  const result=find(probability,'Chances');
+  near(result.ehr,ehr);near(result.f,expected);near(result.normal,1);near(result.other,0);
+}
+const slowed=probe("a.debuffs=[{kind:'imprisonment',value:.1,expires:2}];record(a,'Slowed',0,'probe',null,{spd:stat(a).speed});",{profiles:{'1106':{baseSpeed:100}}});
+near(find(slowed,'Slowed').spd,20);
 const immunity=probe("record(a,'Immune',0,'probe',null,{chance:effectChance(a,100,0,'burn')});",{scenario:{enemyStatusProfiles:[{immunities:['burn']}]}});
 assert.equal(find(immunity,'Immune').chance,0);
 for(const kind of R.controls){

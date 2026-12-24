@@ -1,17 +1,11 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-18",
+  "reviewedAt": "2026-12-24",
   "catalogRevision": "dbe8cdfcfb0bf657b9fe1cf92d5537f118ccb487",
   "equipmentRevision": "03907e798b46f9eb109a1f882055cdf49ce3d374",
   "scope": "Conservative catalogue candidates linked to supported canonical forms. An attack-like effect can describe a passive or alternate action; inclusion is a review requirement, not proof that a damaging action lacks implementation.",
   "policy": "Only an explicit checked per-ability record may certify packet coverage. Existing hand-coded loops remain unverified until independently reviewed.",
-  "supplementalForms": [
-    {
-      "id": "1511",
-      "name": "Эон ★ Аха",
-      "coverage": "manual-supplement-needs-packet-review"
-    }
-  ],
+  "supplementalForms": [],
   "abilities": [
     {
       "abilityId": "100101",
@@ -8758,6 +8752,388 @@
         "stat-snapshot-scope",
         "death-and-kill-attribution"
       ]
+    },
+    {
+      "abilityId": "151101",
+      "owners": [
+        "1511"
+      ],
+      "name": "«Звёздная патока», занавес открывается!",
+      "type": "Normal",
+      "effect": "SingleAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151103",
+      "owners": [
+        "1511"
+      ],
+      "name": "Аха! Да будет смех",
+      "type": "Ultra",
+      "effect": "AoEAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151106",
+      "owners": [
+        "1511"
+      ],
+      "name": "Атака",
+      "type": "MazeNormal",
+      "effect": "MazeAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151120",
+      "owners": [
+        "1511"
+      ],
+      "name": "Полнолуние с Ахой",
+      "type": "Elation",
+      "effect": "AoEAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151401",
+      "owners": [
+        "1514"
+      ],
+      "name": "Заточка зубов",
+      "type": "Normal",
+      "effect": "SingleAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151402",
+      "owners": [
+        "1514"
+      ],
+      "name": "Метель особого приготовления",
+      "type": "Skill",
+      "effect": "Blast",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        0.1,
+        0.1,
+        0.1,
+        0.1,
+        0.6
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Ellen_00_Ability.json"
+    },
+    {
+      "abilityId": "151403",
+      "owners": [
+        "1514"
+      ],
+      "name": "Добро пожаловать в ледниковый период",
+      "type": "Ultra",
+      "effect": "AoEAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151404",
+      "owners": [
+        "1514"
+      ],
+      "name": "Помощь банбу",
+      "type": "Passive",
+      "effect": "SingleAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.6
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Ellen_00_Ability.json"
+    },
+    {
+      "abilityId": "151406",
+      "owners": [
+        "1514"
+      ],
+      "name": "Атака",
+      "type": "MazeNormal",
+      "effect": "MazeAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151408",
+      "owners": [
+        "1514"
+      ],
+      "name": "Погружение в ледяное море",
+      "type": "Normal",
+      "effect": "Blast",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        0.3,
+        0.7
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Ellen_00_Ability.json"
+    },
+    {
+      "abilityId": "151410",
+      "owners": [
+        "1514"
+      ],
+      "name": "Погружение в ледяное море",
+      "type": "Normal",
+      "effect": "Blast",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        0.3,
+        0.7
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Ellen_00_Ability.json"
+    },
+    {
+      "abilityId": "151412",
+      "owners": [
+        "1514"
+      ],
+      "name": "Заточка зубов",
+      "type": "Normal",
+      "effect": "SingleAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151418",
+      "owners": [
+        "1514"
+      ],
+      "name": "Погружение в ледяное море",
+      "type": "Normal",
+      "effect": "Blast",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151501",
+      "owners": [
+        "1515"
+      ],
+      "name": "Пируэт, биение нот",
+      "type": "Normal",
+      "effect": "SingleAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151503",
+      "owners": [
+        "1515"
+      ],
+      "name": "Звёздная ночь на бис",
+      "type": "Ultra",
+      "effect": "AoEAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151506",
+      "owners": [
+        "1515"
+      ],
+      "name": "Атака",
+      "type": "MazeNormal",
+      "effect": "MazeAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "hit-count-and-damage-shares",
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ]
+    },
+    {
+      "abilityId": "151508",
+      "owners": [
+        "1515"
+      ],
+      "name": "Пение, ниспадающая каденция",
+      "type": "Normal",
+      "effect": "AoEAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Astra_00_Ability.json"
+    },
+    {
+      "abilityId": "151510",
+      "owners": [
+        "1515"
+      ],
+      "name": "Пение, ниспадающая каденция",
+      "type": "Normal",
+      "effect": "AoEAttack",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Astra_00_Ability.json"
+    },
+    {
+      "abilityId": "151512",
+      "owners": [
+        "1515"
+      ],
+      "name": "Танец, биение нот",
+      "type": "Normal",
+      "effect": "Blast",
+      "coverage": "needs-packet-review",
+      "needs": [
+        "independent-toughness-distribution",
+        "energy-timing",
+        "locked-bounce-aoe-target-rule",
+        "stat-snapshot-scope",
+        "death-and-kill-attribution"
+      ],
+      "damageShares": [
+        1
+      ],
+      "source": "Config/ConfigAbility/Avatar/Avatar_Astra_00_Ability.json"
     }
-  ]
+  ],
+  "releaseRevision": "dde48a7383175f4f12782d145f57c3054d3a5c93"
 }
