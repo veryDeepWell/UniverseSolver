@@ -8,6 +8,10 @@
 
 [Два сбоя до обновления](BASELINE-2026-12.md) исправлены. Для быстрой проверки секции 07 и 4.8 использовать `node tester.cjs --test verify-prebattle,verify-status-control,verify-reaction-context,verify-release48`. Ожидания выводить независимо от результата симуляции. События проверять по типу, участнику и параметрам. [Охват выпуска](RELEASE-4.8.md).
 
+Для [секции 10](SECTION-10.md) использовать `node tester.cjs --test verify-encounters,verify-encounter-replay,verify-planner-build,verify-prebattle,verify-resources,verify-incoming,verify-hit-packets,verify-break-lifecycle,verify-team-goals`. Независимая сверка релизных таблиц и решений Гепарда запускается через `node scripts/audit-encounters.cjs`. При наличии локального снимка передай каталог `artifacts/test-results/raw48` первым аргументом. В обычный прогон сеть не входит.
+
+Для [секции 09](SECTION-09.md) использовать `node tester.cjs --test verify-resources,verify-team-goals,verify-prebattle,verify-base-kits,verify-relic-audit,verify-planner-build,verify-encounter-replay`. Дополнительная сверка полей релизного снимка 4.8 выполняется через `node scripts/audit-resources.cjs` или с аргументом `artifacts/test-results/raw48` при наличии локальной копии. Для быстрой проверки двух рейтингов взяты четыре кандидата из полного перебора.
+
 Для [секции 08](SECTION-08.md) использовать `node tester.cjs --test verify-incoming,verify-status-control,verify-counter-queue,verify-encounter-replay,verify-foundations,verify-planner-build`. Сверка групп спасения с неизменяемым снимком 4.8 запускается отдельно через `node scripts/audit-incoming.cjs`. Скрипт проверяет семь конфигураций и не устанавливает порядок двух эффектов с одинаковым приоритетом.
 
 ## Запуск

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-26",
-  "scope": "Independent foundation, action-clock and packet/provenance and incoming damage controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
+  "reviewedAt": "2026-12-27",
+  "scope": "Independent foundation, action-clock packet/provenance, incoming damage, resources and enemy wave controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
   "recordContract": {
     "required": [
       "id",
@@ -22,6 +22,72 @@
     "rule": "Expected values must be derived independently of simulator output. A positive example does not certify untested boundary cases. Record source branch/version and reviewed date."
   },
   "sources": {
+    "stage15-10": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/StageConfig.json",
+      "section": "StageID 30001151, ChallengeMazeConfig ID 15, side 1",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Level 65, hard group 1 and two formations. MonsterConfig, MonsterTemplateConfig and HardLevelGroup supply level scaling checked by scripts/audit-encounters.cjs."
+    },
+    "gepard-ai-10": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAI/Monster_W1_Gepard_00_AI.json",
+      "section": "DecisionList / Gepard_AICounter",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Ordered skills 01, 02, 12, 03, 04. See Monster_W1_Gepard_00_Ability for reset on break, barrier and summons."
+    },
+    "gepard-stats-10": {
+      "url": "https://srl.keqingmains.com/enemies/jarilo-vi/gepard",
+      "section": "Gepard, regular variant",
+      "branch": "Reviewed 2026-12-27",
+      "fact": "300 raw stance, ice resistance 40%, control resistance 50%."
+    },
+    "gepard-kit-10": {
+      "url": "https://wiki.hoyolab.com/pc/hsr/entry/92?lang=en-us",
+      "section": "Gepard enemy skills",
+      "branch": "Reviewed 2026-12-27",
+      "fact": "Focus fire, summoning, single-attack barrier and ice attacks."
+    },
+    "memory15-guide-10": {
+      "url": "https://www.hoyolab.com/article/18761830",
+      "section": "Memory Stage 15",
+      "branch": "Reviewed 2026-12-27",
+      "fact": "Cycle vulnerability ends at the start of each enemy action."
+    },
+    "memory15-waves-10": {
+      "url": "https://honkai.gg/forgotten-hall-memory-stage-15-guide/",
+      "section": "First side, waves one and two",
+      "branch": "Reviewed 2026-12-27",
+      "fact": "Independent description of Cannoneer support and Gepard on the second wave."
+    },
+    "resource-release-09": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/MonsterSkillConfig.json",
+      "section": "SPHitBase",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-26",
+      "fact": "Gepard actions 100402001 and 100402004 carry 10 and 15. Soldier 100202001 carries 10."
+    },
+    "resource-cones-09": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/EquipmemtAbility.json",
+      "section": "Ability20008, 20012, 20013, 21004, 21007, 21021, 24003",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-26",
+      "fact": "ModifySPNew / AddValue. The turn-limited effects reset on OnListenTurnEnd."
+    },
+    "resource-rin-09": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_TohsakaRin_00_Ability.json",
+      "section": "BattlePoint / SetDynamicValueByBPChange",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-26",
+      "fact": "The listener reads UnclampedDelta."
+    },
+    "resource-matrix-09": {
+      "url": "https://hsr.keqingmains.com/fu-xuan/",
+      "section": "Matrix of Prescience",
+      "branch": "Guide reviewed 2026-12-26",
+      "fact": "Redirected HP loss does not grant hit energy."
+    },
+    "resource-defeat-09": {
+      "url": "https://honkai.gg/character-stats-explanation/",
+      "section": "Energy",
+      "branch": "Guide reviewed 2026-12-26",
+      "fact": "Baseline defeat reward. Does not verify every enemy type."
+    },
     "wiki-status-res-07": {
       "url": "https://honkai-star-rail.fandom.com/wiki/Debuff_RES",
       "section": "Real chance / overlapping Debuff RES",
@@ -300,6 +366,83 @@
     }
   },
   "controls": [
+    {
+      "id": "SECTION-10-WAVES",
+      "status": "verified-control",
+      "debts": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "T05"
+      ],
+      "sources": [
+        "stage15-10",
+        "gepard-ai-10",
+        "gepard-stats-10",
+        "gepard-kit-10",
+        "memory15-guide-10",
+        "memory15-waves-10"
+      ],
+      "implementation": [
+        "src/encounters.js:setup",
+        "src/team-engine.js:enemySlot",
+        "src/team-engine.js:settleWaves",
+        "src/team-engine.js:waveTurn"
+      ],
+      "test": "tests/verify-encounters.cjs",
+      "assumptions": [
+        "Stage 30001151 is only the first side. Target selection, summon positioning, cycle reset and action boundaries still need a live trace.",
+        "Custom waves retain action gauges and share one clock. They do not inherit Memory 15 cycle effects."
+      ],
+      "derivation": "Speed 100 reaches two basic attacks at AV 100 and 200. Two enemies with 100 HP each cap effective damage at 200. Level 65 Gepard has 1023 * 73.85566 HP and 300 / 3 normalized toughness. The first shot at zero defense deals 18 * 21.502996 * 3. Combined initial HP of the seven base opponents is 1934.4 * 73.85566.",
+      "expected": {
+        "stageId": 30001151,
+        "gepardHP": 75554.34018,
+        "toughness": 100,
+        "firstShot": 1161.161784,
+        "customAV": 200,
+        "customTotal": 200,
+        "baseHP": 142866.388704
+      }
+    },
+    {
+      "id": "SECTION-09-ENERGY-SP",
+      "status": "verified-control",
+      "debts": [
+        "F16",
+        "F17"
+      ],
+      "sources": [
+        "resource-release-09",
+        "resource-cones-09",
+        "resource-rin-09",
+        "resource-matrix-09",
+        "resource-defeat-09"
+      ],
+      "implementation": [
+        "src/team-engine.js:resourceRules",
+        "src/team-engine.js:energy",
+        "src/team-engine.js:spendSP",
+        "src/team-engine.js:gainSP"
+      ],
+      "test": "tests/verify-resources.cjs",
+      "assumptions": [
+        "5 is a training scenario input. 10 on defeat models the standing enemies of the Gepard fixture.",
+        "The two substitute payments trigger equivalent-use listeners. Set 324 and Imbibitor EX require actual debits pending live verification."
+      ],
+      "derivation": "One action with three hits gives 104 + 5 * 1.2 = 110 to Pela. The Matrix recipient remains at 130. One guard gives 10 * 1.2 = 12. At 108/110 a credit of 30 grants 2 and overflows by 28. Two Squama and one real payment give Misha three charges and 3 * 2 energy.",
+      "expected": {
+        "pela": 110,
+        "matrix": 130,
+        "defeat": 12,
+        "overflow": 28,
+        "actualSpent": 1,
+        "equivalentSpent": 3,
+        "mishaEnergy": 6
+      }
+    },
     {
       "id": "SECTION-07-STATUS-CONTROL",
       "status": "verified-control",

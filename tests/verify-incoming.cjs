@@ -8,7 +8,7 @@ const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]
 const scene={targets:1,cycles:1,enemyLevel:80,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true};
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-8,x+' != '+y);
 function probe(body,ids=['1106'],options={},profiles={}){
-  const c={HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING:global.HSR_INCOMING};c.window=c;
+  const c={HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING:global.HSR_INCOMING};c.window=c;
   const injected="const [a,b,c,d]=actors;"+body+";return {events,actors,initialStats,breakdown:[],memories:[]};";
   assert.ok(source.includes(marker));
   vm.runInNewContext(source.replace(marker,marker.replace('runUlts();',injected)),c);

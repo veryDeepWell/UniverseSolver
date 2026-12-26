@@ -283,3 +283,13 @@
 @media (max-width: 390px) {
   .plan-fields:not(.plan-picker-filters), .plan-stat-cards { grid-template-columns: 1fr; }
 }
+
+/* Scenario controls are scoped to the current enemy model. */
+#plan .plan-wide { grid-column:1 / -1; min-width:0; }
+#plan [data-form="scenario"] fieldset { border:1px solid var(--line); border-radius:10px; min-width:0; margin:8px 0; padding:12px; }
+#plan [data-wave] summary { overflow-wrap:anywhere; }
+#plan [data-wave] legend, #plan [data-waves] > legend { font-weight:700; padding-inline:6px; }
+#plan [data-form="scenario"] :is([data-waves],[data-wave],[data-wave-enemy],[data-memory15])[hidden],
+#plan [data-form="scenario"]:not(:has([name="encounter"] option[value="gepard"]:checked)) > label:has([name="enemyHP"]),
+#plan [data-form="scenario"]:has([name="encounter"] option:is([value="waves"],[value="memory15"]):checked)
+  :is(label,details,p)[data-shared-enemy] { display:none; }

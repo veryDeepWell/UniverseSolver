@@ -8,7 +8,7 @@ const source=fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8'
 const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]));runUlts();';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
 function probe(body,{ids=['1106'],scenario={},profiles={}}={}){
-  assert.ok(source.includes(marker));const c={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING};c.window=c;vm.createContext(c);
+  assert.ok(source.includes(marker));const c={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING};c.window=c;vm.createContext(c);
   vm.runInContext(source.replace(marker,marker.replace('runUlts();',"const a=actors[0];beginAction(a);a.actionKind='skill';"+body+";record(a,'Status fixture end',0,'probe');runUlts();")),c);
   // No natural turn in 150 AV, even after Freeze. Imprisonment still leaves positive SPD.
   const p=Object.fromEntries(ids.map(id=>[id,{...T.defaults(id,D),speed:30,hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,effectHit:0,policy:'basic',...profiles[id]}]));

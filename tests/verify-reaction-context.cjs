@@ -5,7 +5,7 @@ const source=fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8'
 const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]));runUlts();';
 assert.ok(source.includes(marker));
 function probe(body,ids=['1106','1220'],profiles={},scenario={}){
-  const context=vm.createContext({HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING});context.window=context;
+  const context=vm.createContext({HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING});context.window=context;
   vm.runInContext(source.replace(marker,marker.replace('runUlts();',body+';runUlts();')),context);
   const stats=Object.fromEntries(ids.map(id=>[id,{...HSR_TEAM.defaults(id,HSR_DATA),hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,speed:1,policy:'basic',...profiles[id]}]));
   return context.HSR_TEAM.simulate(ids,stats,{focus:ids[0],targets:1,cycles:1,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true,...scenario},HSR_DATA,true);

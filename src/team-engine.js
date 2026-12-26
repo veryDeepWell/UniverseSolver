@@ -1,6 +1,8 @@
 /* Discrete-event training-dummy simulation. No team tier lists. */
 (function installTeam(root){
   const G=root.HSR_EQUIPMENT;
+  const encounters=root.HSR_ENCOUNTERS||(typeof require==='function'&&require('./encounters.js'));
+  if(!encounters)throw Error('Не загружены правила боёв.');
   const incomingRules=root.HSR_INCOMING||(typeof require==='function'&&require('./incoming.js'));
   if(!incomingRules)throw Error('Не загружены правила входящего урона.');
   const elements=['Physical','Fire','Ice','Thunder','Wind','Quantum','Imaginary'];
@@ -48,6 +50,29 @@
     elationBase:(coefficient,elation,points)=>7535.107*coefficient*(1+elation)*(1+5*points/(points+240)),
     product(factors){const value=factors.reduce((product,factor)=>product*factor,1);if(!Number.isFinite(value))throw Error('Неконечный результат формулы урона.');return Math.max(0,value);}
   };
+  // Amounts in the battle files are energy (SP) and shared skill points (BP).
+  // Keep the two units separate at the simulation boundary.
+  const resourceRules={
+    alternate:{'1220':6,'1308':9,'1407':34000,'1408':12,'1415':24,'1506':60,'1511':8},
+    fixed:['fixed','fixed-technique','ally-fixed','ally-percent','percent','floor'],
+    threshold(actor,base){
+      if(actor.id==='1415'&&actor.ripple)return 12;
+      if(actor.id==='1221')return 120;
+      return this.alternate[actor.id]??base;
+    },
+    cap(actor,base){
+      if(actor.id==='1014')return base+(actor.s.eidolon>=6?200:120);
+      if(actor.id==='1507')return base+80;
+      if(actor.id==='1512'&&actor.fever&&actor.s.eidolon>=6)return 2*base;
+      return base;
+    },
+    credit(before,amount,limit,rate){
+      if(![before,amount,limit,rate].every(Number.isFinite)||amount<0||limit<0||rate<0)
+        throw Error('Некорректное начисление ресурса.');
+      const requested=amount*rate,actual=Math.min(requested,Math.max(0,limit-before));
+      return {before,amount,rate,requested,actual,after:before+actual,overflow:requested-actual,limit};
+    }
+  };
   function validateDamageScenario(s){
     if(!s||typeof s!=='object'||Array.isArray(s))throw Error('Некорректные условия боя.');
     const names=['Physical','Fire','Ice','Thunder','Wind','Quantum','Imaginary'];
@@ -57,7 +82,7 @@
     };
     for(const key of ['castoriceOwned','incomingArea'])if(s[key]!==undefined&&typeof s[key]!=='boolean')throw Error('Некорректный флаг '+key);
     if(s.incomingElement!==undefined&&!names.includes(s.incomingElement))throw Error('Некорректный элемент атаки.');
-    for(const [key,min,max]of [['incomingPower',0,1e7],['incomingResistance',-1,.9],['incomingReduction',0,1],['incomingVulnerability',0,10],['incomingPenetration',0,2]])
+    for(const [key,min,max]of [['incomingEnergy',0,100],['incomingPower',0,1e7],['incomingResistance',-1,.9],['incomingReduction',0,1],['incomingVulnerability',0,10],['incomingPenetration',0,2]])
       if(s[key]!==undefined&&(!Number.isFinite(s[key])||s[key]<min||s[key]>max))throw Error('Некорректный параметр '+key);
     if(s.enemyResistances!==undefined)profile(s.enemyResistances,'enemyResistances');
     if(s.targetResistances!==undefined){
@@ -203,8 +228,8 @@
     for(const [key,min,max] of [['hp',1,1000000],['atk',1,100000],['def',0,100000],['baseAtk',1,100000],['baseSpeed',1,500],['speed',1,1000],['crit',0,3],['critDamage',0,20],['damageBonus',0,20],['effectHit',0,10],['energyRegen',.1,10]])if(!Number.isFinite(stats[key])||stats[key]<min||stats[key]>max)throw Error(`Некорректная характеристика ${key}.`);
     if(!['auto','basic','skill'].includes(stats.policy))throw Error('Неизвестная политика действий.');return stats;
   }
-  function validateScenario(s){validateDamageScenario(s);validateStatusScenario(s);validatePrebattle(s.prebattle);if(s.entryId!==undefined&&!models[s.entryId])throw Error('Неизвестный инициатор боя.');if(s.enemyEffectRes!==undefined&&(!Number.isFinite(s.enemyEffectRes)||s.enemyEffectRes<0||s.enemyEffectRes>1))throw Error('Сопротивление эффектам должно быть от 0 до 1.');if(s.enemyDebuff!==undefined&&!['off',...statusRules.controls].includes(s.enemyDebuff))throw Error('Неизвестное ослабление тренировочной атаки.');if(s.encounter!==undefined&&!['dummy','gepard'].includes(s.encounter))throw Error('Неизвестный противник.');if(s.encounter==='gepard'&&s.enemyHP!==undefined&&(!Number.isInteger(s.enemyHP)||s.enemyHP<1||s.enemyHP>10000000))throw Error('HP фазы должно быть от 1 до 10 000 000.');if(s.trials!==undefined&&(!Number.isInteger(s.trials)||s.trials<1||s.trials>32))throw Error('Число прогонов должно быть от 1 до 32.');if(s.enemyLevel!==undefined&&(!Number.isInteger(s.enemyLevel)||s.enemyLevel<0||s.enemyLevel>100))throw Error('Уровень противника должен быть от 0 до 100.');if(s.enemyAttacks!==undefined&&!['off','training'].includes(s.enemyAttacks))throw Error('Неизвестный режим атак болванок.');if(s.incomingHits!==undefined&&(!Number.isInteger(s.incomingHits)||s.incomingHits<1||s.incomingHits>10))throw Error('Число попаданий должно быть от 1 до 10.');if(s.requireSustain!==undefined&&typeof s.requireSustain!=='boolean')throw Error('Некорректное условие састейна.');if(s.wolfBoxGift!==undefined&&!['cycle','sword','sp','punchline'].includes(s.wolfBoxGift))throw Error('Неизвестная политика коробочек.');if(s.novaAssistPolicy!==undefined&&!['crew','all','off'].includes(s.novaAssistPolicy))throw Error('Неизвестная политика поддержки.');if(s.sparxieRefundPercent!==undefined&&(!Number.isFinite(s.sparxieRefundPercent)||s.sparxieRefundPercent<0||s.sparxieRefundPercent>100))throw Error('Шанс подарка Искры должен быть от 0 до 100%.');for(const [key,min,max] of [['targets',1,5],['cycles',1,20],['initialSP',0,5],['energyPercent',0,100],['seed',1,2147483647]])if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(`Некорректное поле боя: ${key}.`);if(s.toughness!==undefined&&(!Number.isFinite(s.toughness)||s.toughness<0||s.toughness>1000))throw Error('Стойкость должна быть от 0 до 1000.');}
-  const battleVersion='53', dataVersion='universesolver-catalog-4.8';
+  function validateScenario(s){if(s.encounter==='waves')encounters.check(s.waves);validateDamageScenario(s);validateStatusScenario(s);validatePrebattle(s.prebattle);if(s.entryId!==undefined&&!models[s.entryId])throw Error('Неизвестный инициатор боя.');if(s.enemyEffectRes!==undefined&&(!Number.isFinite(s.enemyEffectRes)||s.enemyEffectRes<0||s.enemyEffectRes>1))throw Error('Сопротивление эффектам должно быть от 0 до 1.');if(s.enemyDebuff!==undefined&&!['off',...statusRules.controls].includes(s.enemyDebuff))throw Error('Неизвестное ослабление тренировочной атаки.');if(s.encounter!==undefined&&!['dummy','gepard','waves','memory15'].includes(s.encounter))throw Error('Неизвестный противник.');if(s.encounter==='gepard'&&s.enemyHP!==undefined&&(!Number.isInteger(s.enemyHP)||s.enemyHP<1||s.enemyHP>10000000))throw Error('HP фазы должно быть от 1 до 10 000 000.');if(s.trials!==undefined&&(!Number.isInteger(s.trials)||s.trials<1||s.trials>32))throw Error('Число прогонов должно быть от 1 до 32.');if(s.enemyLevel!==undefined&&(!Number.isInteger(s.enemyLevel)||s.enemyLevel<0||s.enemyLevel>100))throw Error('Уровень противника должен быть от 0 до 100.');if(s.enemyAttacks!==undefined&&!['off','training'].includes(s.enemyAttacks))throw Error('Неизвестный режим атак болванок.');if(s.incomingHits!==undefined&&(!Number.isInteger(s.incomingHits)||s.incomingHits<1||s.incomingHits>10))throw Error('Число попаданий должно быть от 1 до 10.');if(s.requireSustain!==undefined&&typeof s.requireSustain!=='boolean')throw Error('Некорректное условие састейна.');if(s.wolfBoxGift!==undefined&&!['cycle','sword','sp','punchline'].includes(s.wolfBoxGift))throw Error('Неизвестная политика коробочек.');if(s.novaAssistPolicy!==undefined&&!['crew','all','off'].includes(s.novaAssistPolicy))throw Error('Неизвестная политика поддержки.');if(s.sparxieRefundPercent!==undefined&&(!Number.isFinite(s.sparxieRefundPercent)||s.sparxieRefundPercent<0||s.sparxieRefundPercent>100))throw Error('Шанс подарка Искры должен быть от 0 до 100%.');for(const [key,min,max] of [['targets',1,5],['cycles',1,20],['initialSP',0,5],['energyPercent',0,100],['seed',1,2147483647]])if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(`Некорректное поле боя: ${key}.`);if(s.toughness!==undefined&&(!Number.isFinite(s.toughness)||s.toughness<0||s.toughness>1000))throw Error('Стойкость должна быть от 0 до 1000.');}
+  const battleVersion='55', dataVersion='universesolver-catalog-4.8';
   // Damage and toughness are separate inputs. These legacy allocations keep
   // previous results until the per-hit toughness is independently verified.
   const packetPlans={
@@ -251,7 +276,7 @@
     const sourceText=text=>text.replace(/\r\n?/g,'\n');
     const equipment=Object.fromEntries(Object.entries(G||{}).map(([key,value])=>[key,typeof value==='function'?sourceText(value.toString()):value]));
     const methods=object=>Object.fromEntries(Object.entries(object).map(([key,value])=>[key,typeof value==='function'?sourceText(value.toString()):value]));
-    const runtimeRules={incoming:methods(incomingRules),incomingSource:sourceText(incomingRules.rulesSource()),models,statusRules:methods(statusRules),aliases,packetPlans,timeline:methods(timeline),packetRules:methods(packetRules),damageRules:methods(damageRules),breakRules:methods(breakRules),novaflare:[...novaflareModels],catalogNovaflare:[...catalogNovaflare]};
+    const runtimeRules={encounters:methods(encounters),encounterSource:sourceText(encounters.rulesSource()),resources:methods(resourceRules),incoming:methods(incomingRules),incomingSource:sourceText(incomingRules.rulesSource()),models,statusRules:methods(statusRules),aliases,packetPlans,timeline:methods(timeline),packetRules:methods(packetRules),damageRules:methods(damageRules),breakRules:methods(breakRules),novaflare:[...novaflareModels],catalogNovaflare:[...catalogNovaflare]};
     return {algorithm:'compatibility-checksum-v1',catalog:checksum(stableJSON(data)),supplements:checksum(stableJSON(root.HSR_SUPPLEMENTS||null)),rules:checksum(sourceText(installTeam.toString())+'\n'+sourceText(G?.rulesSource?.()||'')+'\n'+stableJSON(equipment)+'|'+stableJSON(runtimeRules))};
   }
   function validateBattleRequest(ids,profiles,scenario,data){
@@ -340,8 +365,8 @@
     const first=runs[0],mean=values=>values.reduce((sum,value)=>sum+value,0)/count;
     const average=values=>weights?values.reduce((sum,value,i)=>sum+value*weights[i],0):mean(values);
     const total=average(runs.map(run=>run.total));
-    return {...first,hitCoverage:{unverifiedToughness:[...new Set(runs.flatMap(run=>run.hitCoverage?.unverifiedToughness||[]))]},total,per100AV:total/first.horizon*100,
-      ...(first.encounter?{encounter:{...first.encounter,wins:weights?average(runs.map(run=>Number(run.encounter.result==='victory'))):runs.filter(run=>run.encounter.result==='victory').length,count:weights?1:count,meanPhases:average(runs.map(run=>run.encounter.phasesCleared)),meanFinishAV:average(runs.map(run=>run.encounter.finishAV))}}:{}),
+    return {...first,hitCoverage:{unverifiedToughness:[...new Set(runs.flatMap(run=>run.hitCoverage?.unverifiedToughness||[]))]},total,per100AV:first.encounter?.waveCount?average(runs.map(run=>run.per100AV)):total/first.horizon*100,
+      ...(first.encounter?{encounter:{...first.encounter,wins:weights?average(runs.map(run=>Number(run.encounter.result==='victory'))):runs.filter(run=>run.encounter.result==='victory').length,count:weights?1:count,...(first.encounter.waveCount?{meanWaves:average(runs.map(run=>run.encounter.wavesCleared))}:{}),meanPhases:average(runs.map(run=>run.encounter.phasesCleared)),meanFinishAV:average(runs.map(run=>run.encounter.finishAV))}}:{}),
       damageByTarget:first.damageByTarget.map((_,i)=>average(runs.map(run=>run.damageByTarget[i]))),
       breakdown:first.breakdown.map((row,i)=>({...row,
         ...Object.fromEntries(['damage','memoDamage','breakDamage','superDamage','turns','ults','followups'].map(key=>[key,average(runs.map(run=>run.breakdown[i][key]))]))
@@ -428,14 +453,22 @@
     const dotKeys=['shock','kafkaShock','burn','himekoBurn','hookBurn','guiBurn','ashenBurn','arcana','hysiWind','hysiBleed','hysiBurn','hysiShock','hysiWindE1','hysiBleedE1','hysiBurnE1','hysiShockE1','lukaBleed','sampoWind'],burnKeys=['burn','himekoBurn','hookBurn','guiBurn','ashenBurn','hysiBurn','hysiBurnE1'];
     const shockKeys=['shock','kafkaShock','hysiShock','hysiShockE1'];
     let dotSerial=0;
-    const boss=scenario.encounter==='gepard'?{phase:1,shield:0,hp:scenario.enemyHP??100000,result:'timeout',cleared:0}:null;
-    const targetCount=boss?3:scenario.targets;
-    const horizon=150+100*(scenario.cycles-1),events=[],damageByTarget=Array(targetCount).fill(0);
-    function enemySlot(index){
+    const waves=encounters.setup(scenario),memory15=scenario.encounter==='memory15';
+    const boss=waves?{phase:1,wave:1,shield:0,result:'timeout',cleared:0,defeated:0}:scenario.encounter==='gepard'?{phase:1,shield:0,hp:scenario.enemyHP??100000,result:'timeout',cleared:0}:null;
+    const targetCount=waves?waves[0].length:boss?3:scenario.targets;
+    if(waves)scenario={...scenario,targets:targetCount,enemyLevel:memory15?65:scenario.enemyLevel,enemyDefenseBonus:0,enemyMitigation:0,enemyDebuff:'off'};
+    const checkpoints=(scenario.sampleCycles||[]).map(cycles=>({cycles,av:150+(cycles-1)*100}));
+    let sampleIndex=0,nextEnemy=0,nextCycle=150,enemySequenceDepth=0;
+    let horizon=150+100*(scenario.cycles-1);
+    const events=[],damageByTarget=Array(waves?5:targetCount).fill(0),encounterLog=[];
+    function enemySlot(index,spec=waves?.[boss.wave-1]?.[index]){
+      const base={turn:0,distance:10000,slowUntil:0,firekiss:0,firekissUntil:0,shock:null,kafkaShock:null,burn:null,himekoBurn:null,ratioDebuff:0,exposed:0,exo:0,breaks:0};
+      if(spec)return {...base,...spec,maxHP:spec.hp,maxToughness:spec.toughness,uid:++nextEnemy,buffs:[],
+        resistances:{...spec.resistances},weaknesses:[...spec.weaknesses],statusProfile:{effectRes:spec.effectRes,controlRes:spec.controlRes}};
       const nativeWeaknesses=boss?(index===0?['Physical','Thunder','Imaginary']:['Fire','Ice','Quantum']):elements;
       const resistances={...Object.fromEntries(elements.map(element=>[element,boss&&!nativeWeaknesses.includes(element)?.2:0])),
         ...(scenario.enemyResistances||{}),...(scenario.targetResistances?.[index]||{})};
-      return {turn:0,distance:10000,slowUntil:0,firekiss:0,firekissUntil:0,shock:null,kafkaShock:null,burn:null,himekoBurn:null,ratioDebuff:0,exposed:0,
+      return {...base,maxToughness:scenario.toughness||0,
         resistances,statusProfile:scenario.enemyStatusProfiles?.[index]||{},
         buffs:(scenario.enemyStatusProfiles?.[index]?.buffs||[]).map((b,i)=>({...b,expires:b.turns,order:i})),
         ...(boss?{hp:index===0?boss.hp:boss.hp*.2,maxHP:index===0?boss.hp:boss.hp*.2,name:index===0?'Гепард':'Страж Среброгривых',speed:index===0?100:90,
@@ -446,8 +479,7 @@
     let copying=null,turnOwner=null,packetSerial=0;
     const packetWarnings=new Set();
     let now=0,sp=scenario.initialSP,steps=0,attacks=0,turnSPSpent=0,activeActor=null,enemySerial=0,enemyPhase=false,enemyIndex=-1,actionSerial=0,eventSerial=0,hpLossSerial=0;
-    const creditedDebuffs=new Set(),maxToughness=scenario.toughness||0,breakBase=3767.5533;
-    for(const d of dummies){d.toughness=maxToughness;d.exo=0;d.breaks=0;}
+    const creditedDebuffs=new Set(),breakBase=3767.5533;
 
     const randomStreams=new Map();
     function roll(key){
@@ -486,7 +518,7 @@
       }
       return weights.length-1;
     }
-    const actors=ids.map(id=>({id,s:{...defaults(id,data),...(profiles[id]||{})},distance:10000,turn:0,buffs:[],energy:['1220','1308','1407','1408','1415','1506'].includes(id)?0:(data.characters[id].max_sp||0)*scenario.energyPercent/100,resource:id==='1220'?3:id==='1308'?5:0,fuaReady:true,fuaSinceTurn:true,charges:0,blessing:null,total:0,normal:0,ults:0,followups:0,actionKind:'basic',currentHP:(profiles[id]||defaults(id,data)).hp,hpLost:0,bladeCharges:0,ratioStacks:0,ratioMarks:0}));
+    const actors=ids.map(id=>({id,s:{...defaults(id,data),...(profiles[id]||{})},distance:10000,turn:0,buffs:[],energy:resourceRules.alternate[id]?0:(data.characters[id].max_sp||0)*scenario.energyPercent/100,resource:id==='1220'?3:id==='1308'?5:0,fuaReady:true,fuaSinceTurn:true,charges:0,blessing:null,total:0,normal:0,ults:0,followups:0,actionKind:'basic',currentHP:(profiles[id]||defaults(id,data)).hp,hpLost:0,bladeCharges:0,ratioStacks:0,ratioMarks:0}));
     actors.forEach(a=>{const d=defaults(a.id,data);a.s.baseHP??=d.hp;a.s.baseDef??=d.def;a.s.breakEffect??=0;if(G)G.init(a,data,scenario.targets);});
     const lord=ids.includes('1204')?{distance:10000,hits:3,exUntil:4}:null;
     const numby=ids.includes('1112')?{distance:10000,enhanced:0,acting:false}:null;
@@ -661,7 +693,7 @@
       a.actionKind='basic';
       G?.beforeBasic(a);
       const skillId=a.id+variant,action=data.character_skills[skillId];
-      if(action.sp)gainSP(action.sp);
+      if(action.sp)gainSP(action.sp,'basic',a);
       energy(a,action.energy);
       if(variant==='08'||variant==='10'){
         if(a===ellen)dive(variant==='10');
@@ -692,7 +724,7 @@
       if(a===astra){
         if(!ellen)energy(a,params(a.id,'05')[0]);
         if(a.s.eidolon>=6&&(a.ults-1)%4===0){
-          a.energy=data.characters[a.id].max_sp;
+          energy(a,240,'fixed');
           record(a,'Астра Яо E6 · фиксированная энергия',0,'energy',null,{amount:240});
         }
       }
@@ -866,7 +898,7 @@
       sixthStats(actor,r,forMemo);finalStats(actor,r,forMemo);
       if(G){const extra=G.conditional(actor,r,forMemo);r.crit+=extra.crit;r.critDamage+=extra.critDamage;r.damage+=extra.damage;r.atk+=actor.s.baseAtk*extra.atk;}if(!Number.isFinite(r.speed)||r.speed<=0)throw Error('После бонусов наборов скорость должна оставаться положительной.');return r;
     }
-    function record(actor,label,damage=0,kind='effect',crits=null,details={}){if(keepLog)events.push({eventId:events.length+1,sourceAction:activeActor?.actionKey??null,time:now,actor:actor?.id||'dummy',label,damage,kind,...details,...(boss?{enemyHP:dummies.map(d=>d.hp),phase:boss.phase}:{}),...(crits?.length?{crits}:{}),sp,energy:actor?.energy||0,resource:actor?.resource||0,special:actor?.mood??actor?.fervor??actor?.gems??actor?.resource??0,punchline:aha.punchline,banger:actor?banger(actor):0,memory:memories.filter(m=>m.active).map(m=>m.name+' '+Math.round(m.unit.currentHP)+'/'+Math.round(memoStat(m).hp)+' HP').join(' · ')+(form.active?' · Каослана '+form.turns+'/8':'')+(elationActors.length?' · Юмор '+aha.punchline+' · Хит '+(actor?banger(actor):0):''),toughness:dummies.map(d=>d.toughness),exo:dummies.map(d=>d.exo)});}
+    function record(actor,label,damage=0,kind='effect',crits=null,details={}){if(keepLog)events.push({eventId:events.length+1,sourceAction:activeActor?.actionKey??null,time:now,actor:actor?.id||'dummy',label,damage,kind,...details,...(boss?{enemyHP:dummies.map(d=>d.hp),phase:boss.phase,...(waves?{wave:boss.wave,enemyIds:dummies.map(d=>d.uid)}:{})}:{}),...(crits?.length?{crits}:{}),sp,energy:actor?.energy||0,resource:actor?.resource||0,special:actor?.mood??actor?.fervor??actor?.gems??actor?.resource??0,punchline:aha.punchline,banger:actor?banger(actor):0,memory:memories.filter(m=>m.active).map(m=>m.name+' '+Math.round(m.unit.currentHP)+'/'+Math.round(memoStat(m).hp)+' HP').join(' · ')+(form.active?' · Каослана '+form.turns+'/8':'')+(elationActors.length?' · Юмор '+aha.punchline+' · Хит '+(actor?banger(actor):0):''),toughness:dummies.map(d=>d.toughness),exo:dummies.map(d=>d.exo)});}
     function beginAction(actor){updateDebt();if(!turnOwner)turnSPSpent=0;for(const ally of actors)refreshPunklorde(ally);actor.advanceSnapshot=Object.fromEntries(actors.map(a=>[a.id,a.distance]));activeActor=actor;actor.actionKey=++actionSerial;actor.actionSPSpent=0;const mydei=find('1404');if(mydei)mydei.healCharge=0;actor.tribAttackDamage=0;const aglaea=find('1402');if(aglaea?.s.eidolon>=2)aglaea.aglaeaChain=actor===aglaea?Math.min(3,(aglaea.aglaeaChain||0)+1):0;actor.arcanaProcs={};actor.struckWeightless=false;actor.kafkaDebuffedTargets=null;actor.toughnessUsed={};actor.breakHits={};actor.karmaTargets=new Set();const cast=find('1407');if(cast)cast.healCaps=new Map();for(const d of dummies)d.hysiCount=0;}
     function acheronGain(amount,target=0,reason='Умение Ахерон'){const a=find('1308');if(!a||a.defeated||a.acheronUlting)return;const before=a.resource;a.resource=Math.min(12,a.resource+amount);if(dummies[target])dummies[target].knots=(dummies[target].knots||0)+amount;if(scenario.audit)record(a,'Рассечённый сон · '+reason,0,'resource',null,{targets:[target],before,after:a.resource});}
     // Only transient action bookkeeping is restored. Damage, resources, buffs,
@@ -954,8 +986,8 @@
     function blackSwanDefense(actor,index){
       if(chanceOf('black-swan-defense',effectChance(actor,1,index)))applyDefenseDebuff(actor,index,'swanDefUntil',3);
     }
-    function blackSwanEntry(actor){
-      for(const index of allTargets()){
+    function blackSwanEntry(actor,added=dummies){
+      for(const index of allTargets())if(added.includes(dummies[index])){
         arcanaAdd(index);
         if(actor.s.novaflare){blackSwanDefense(actor,index);if(actor.s.eidolon>=2)arcanaAdd(index,1,30);}
       }
@@ -1022,7 +1054,11 @@
       if(!Number.isFinite(amount)||amount<0)throw Error('Некорректное количество исходящего урона.');
       if(!boss)return amount;
       const target=dummies[index];
-      if(target.hp<=0)return 0;
+      if(target.hp<=0||target.withdraw)return 0;
+      if(target.barrier&&attacker){
+        target.barrierOwner=attacker;
+        return 0;
+      }
       if(boss.shield>0){
         boss.shield=Math.max(0,boss.shield-amount);
         if(!boss.shield)record(null,'Гарнизонный барьер разрушен',0,'shield-break');
@@ -1033,10 +1069,26 @@
       target.hp-=effective;
       if(aboveHalf&&enemyHPFraction(index)<=.5&&!herta.defeated)herta.hertaSpins=(herta.hertaSpins||0)+1;
       if(target.hp<=0){
+        // A phase transition isn't a second kill of the same boss.
+        if(waves||index!==0||boss.phase===3){
+          if(waves){
+            boss.defeated++;
+            if(target.id===encounters.gepard){
+              boss.lock=null;
+              for(const minion of dummies)if(minion.summoner===target.uid&&minion.hp>0)minion.withdraw=true;
+            }
+          }
+          const owner=attacker?._memo?.owner||attacker||find(attribution.damageOwner);
+          if(owner)energy(owner,10,'defeat');
+          for(const id of new Set(dotInventory(index).map(dot=>dot.owner))){
+            const caster=find(id);
+            if(caster?.eq?.cone?.id==='24003')energy(caster,caster.eq.cone.params[3],'cone',caster);
+          }
+        }
         swanEpiphanyEnergy(target);
         const hanya=find('1215');
         if(hanya&&!hanya.defeated&&hanya.burden===index){
-          if((hanya.burdenRefunds||0)<=1){gainSP();record(hanya,'Ноша · SP при гибели цели');}
+          if((hanya.burdenRefunds||0)<=1){gainSP(1,'refund',hanya);record(hanya,'Ноша · SP при гибели цели');}
           hanya.burden=undefined;
         }
         silverTransfer(index);
@@ -1059,7 +1111,7 @@
         const shocked=target.breakStatuses?.Thunder?.remaining>0||
           [target.shock,target.kafkaShock,target.hysiShock,target.hysiShockE1].some(shock=>shock?.expires>target.turn);
         if(kafka&&!kafka.defeated&&shocked)energy(kafka,5);
-        record(null,target.name+' побеждён',0,'enemy-defeated',null,{targets:[index],damageOwner:attribution.damageOwner??attacker?.id??null,triggerSource:attribution.triggerSource??attacker?.id??null,damageKind:kind||'unknown',attackKillCredit:attacker?.id??null,sourceAction:attribution.sourceAction??activeActor?.actionKey??null});
+        record(null,target.name+' побеждён',0,'enemy-defeated',null,{targets:[index],...(waves?{uid:target.uid}:{}),damageOwner:attribution.damageOwner??attacker?.id??null,triggerSource:attribution.triggerSource??attacker?.id??null,damageKind:kind||'unknown',attackKillCredit:attacker?.id??null,sourceAction:attribution.sourceAction??activeActor?.actionKey??null});
       }
       return effective;
     }
@@ -1083,7 +1135,7 @@
       const missing=elements.filter(element=>!hasWeakness(index,element)),pool=missing.length?missing:elements;
       implantWeakness(index,pool[pick('anaxa-weakness',pool.length)],params(actor.id,'04')[1]);
     }
-    function anaxaSkill(actor,primary=enemyFor(actor)){beginAction(actor);if(actor.odeAnaxaReady){actor.odeAnaxaReady=false;const c=find('1415');actor.odeAnaxaUntil=actor.turn+1;for(const ally of actors)if(data.characters[ally.id].path==='Mage')buff(ally,'1415','odeKnowledge',{atk:.6},2);}actor.actionKind='skill';if(actor.s.eidolon>=1&&!actor.anaxaE1Used){actor.anaxaE1Used=true;gainSP();record(actor,'Анакса E1 · восстановлено 1 SP');}if(actor.s.eidolon>=4){actor.anaxaE4=Math.min(2,(actor.anaxaE4Until>=actor.turn?actor.anaxaE4:0)+1);actor.anaxaE4Until=actor.turn+2;buff(actor,actor.id,'anaxaE4',{atk:.3*actor.anaxaE4},2);}if(G)G.beforeSkill(actor);energy(actor,30);const visited=new Set(),p=params(actor.id,'02'),bonus=p[2]*allTargets().length;
+    function anaxaSkill(actor,primary=enemyFor(actor)){beginAction(actor);if(actor.odeAnaxaReady){actor.odeAnaxaReady=false;const c=find('1415');actor.odeAnaxaUntil=actor.turn+1;for(const ally of actors)if(data.characters[ally.id].path==='Mage')buff(ally,'1415','odeKnowledge',{atk:.6},2);}actor.actionKind='skill';if(actor.s.eidolon>=1&&!actor.anaxaE1Used){actor.anaxaE1Used=true;gainSP(1,'refund',actor);record(actor,'Анакса E1 · восстановлено 1 SP');}if(actor.s.eidolon>=4){actor.anaxaE4=Math.min(2,(actor.anaxaE4Until>=actor.turn?actor.anaxaE4:0)+1);actor.anaxaE4Until=actor.turn+2;buff(actor,actor.id,'anaxaE4',{atk:.3*actor.anaxaE4},2);}if(G)G.beforeSkill(actor);energy(actor,30);const visited=new Set(),p=params(actor.id,'02'),bonus=p[2]*allTargets().length;
       for(let n=0;n<1+p[1]+(actor.odeAnaxaHits||0);n++){
         const living=allTargets();if(!living.length)break;
         const fresh=living.filter(i=>!visited.has(i)),pool=fresh.length?fresh:living;
@@ -1092,7 +1144,7 @@
         if(actor.s.eidolon>=1)applyDefenseDebuff(actor,i,'anaxaDefUntil',2);
         hit(actor,p[0],[i],'Анакса · попадание',{bonus,toughness:n===0?10:5});
       }
-      afterAttack(actor);if(G)G.afterSkill(actor);
+      afterAttack(actor);if(G)finishSkill(actor);
       return weaknessCount(primary)>=5?primary:undefined;
     }
     function hertaSkill(actor){const enhanced=(actor.inspiration||0)>0;if(enhanced&&!copying)actor.inspiration--;interpret(0);const stacks=(dummies[0].interpret||1)+(enhanced&&actor.s.eidolon>=1?.5*Math.max(...dummies.slice(0,3).map(d=>d.interpret||1)):0),double=actors.filter(a=>data.characters[a.id].path==='Mage').length>=2?2:1,boost=enhanced&&stacks>=42?.5:0;hit(actor,enhanced?params(actor.id,'09')[0]:params(actor.id,'02')[0],[0],'Герта · первый удар',{bonus:boost});for(let n=0;n<2;n++)hit(actor,enhanced?params(actor.id,'09')[0]:params(actor.id,'02')[0],allTargets().slice(0,n?5:3),'Герта · повтор навыка',{bonus:boost});if(enhanced){for(const i of allTargets())hit(actor,params(actor.id,'09')[2]+stacks*params(actor.id,'04')[i===0?0:1]*double,[i],'Герта · завершение усиленного навыка',{bonus:boost});if(!copying){dummies[0].interpret=actor.s.eidolon>=1?15:1;if(actor.s.eidolon>=2)actor.distance=Math.max(0,actor.distance-3500);}}afterAttack(actor);}
@@ -1127,7 +1179,8 @@
     }
     function efficiency(actor){const fugue=find('1225');return 1+(actor.id==='1222'&&actor.s.eidolon>=1?.5:0)+(fugue?.s.eidolon>=1&&hasFoxPrayer(actor,fugue)?.5:0)+(actor.id==='1225'&&actor.s.eidolon>=6?.5:0)+(actor.id==='1301'&&actor.s.eidolon>=6?.2:0)+(find('1303')?.meiSkillUntil>find('1303')?.turn?.5:0)+(find('1321')?.dahliaUntil>find('1321')?.turn?.5:0)+(actor.id==='1310'&&actor.combustionUntil>now?.5+(actor.fireflyEnhanced&&actor.s.eidolon>=6?.5:0):0)+(actor.id==='1317'&&actor.ink>0?params(actor.id,'03')[0]:0);}
     function defenseMultiplier(actor,index,kind,summon=false,elationDamage=false,extraIgnore=0){
-      if(!scenario.enemyLevel)return 1;
+      const enemyLevel=dummies[index].level??scenario.enemyLevel;
+      if(!enemyLevel)return 1;
       const enemy=dummies[index];
       let reduction=extraIgnore+(G?.coneIgnore(actor,kind)||0)+improvDefenseIgnore+(actor===aeon&&facesActive()?(aeon.s.eidolon>=2?.6:.3):0);
       if(facesActive()&&find('1501'))reduction+=aeon.s.eidolon>=2?.2:.15;
@@ -1159,7 +1212,7 @@
       if(actor.id==='1014'&&actor.s.eidolon>=2)reduction+=Math.min(15,actor.resonanceEarned||0)*.01;
       if(actor.id==='1015'&&actor.s.eidolon>=6&&kind==='skill')reduction+=.2;
       if(actor.id==='1221'&&actor.s.eidolon>=2&&(kind==='followup'||kind==='ultimate'))reduction+=.2;
-      if(find('1222')?.s.eidolon>=1&&maxToughness&&enemy.toughness===0)reduction+=.2;
+      if(find('1222')?.s.eidolon>=1&&enemy.maxToughness&&enemy.toughness===0)reduction+=.2;
       if(enemy.mishaDefUntil>enemy.turn)reduction+=.16;
       if(enemy.exposed>enemy.turn)reduction+=params('1106','03')[1];
       if(enemy.swUltUntil>enemy.turn)reduction+=params('1006','03')[2];
@@ -1183,10 +1236,10 @@
         if(effect>=1.5)reduction+=.1;
         if(kind==='superbreak'&&effect>=2.5)reduction+=.15;
       }
-      return damageRules.defense(80,scenario.enemyLevel,reduction,(scenario.enemyDefenseBonus||0)+enemyBuffValue(index,'defenseBonus'));
+      return damageRules.defense(80,enemyLevel,reduction,(scenario.enemyDefenseBonus||0)+enemyBuffValue(index,'defenseBonus'));
     }
     function resistanceMultiplier(index,element,penetration=0){return damageRules.resistance(dummies[index].resistances[element]??0,penetration);}
-    function eidolonVulnerability(index){const d=dummies[index],dan=find('1414');return (d.swE2?.2:0)+(d.dahliaVulnUntil>d.turn?.12:0)+(d.stitch&&find('1402')?.s.eidolon>=1?.15:0)+(dan?.s.eidolon>=6&&dan.bondmate?.length?.2:0);}
+    function eidolonVulnerability(index){const d=dummies[index],dan=find('1414');return (d.memoryExposed?.35:0)+(d.swE2?.2:0)+(d.dahliaVulnUntil>d.turn?.12:0)+(d.stitch&&find('1402')?.s.eidolon>=1?.15:0)+(dan?.s.eidolon>=6&&dan.bondmate?.length?.2:0);}
     function eidolonEnemyRes(index,element){
       const d=dummies[index],swan=find('1307'),hysi=find('1410'),types={Wind:'wind',Fire:'burn',Physical:'bleed',Thunder:'shock'};
       return (d.weightlessUntil>d.turn&&find('1004')?.s.eidolon>=4?.3:0)+(find('1405')?.s.eidolon>=2?.2:0)+(find('1321')?.s.eidolon>=2?.2:0)+(find('1506')?.s.eidolon>=6?.2:0)+(find('1504')?.s.eidolon>=6&&ashBaitTarget(find('1504'))!==undefined?.2:0)+(find('1507')?.s.eidolon>=1&&find('1507').rageUntil>now?.2:0)+(hysi?.s.eidolon>=4&&hysi.hysiUntil>hysi.turn?.2:0)
@@ -1199,7 +1252,8 @@
       const fugue=find('1225');
       return (1+breakValue(actor))*(fugue?.s.eidolon>=4&&hasFoxPrayer(actor,fugue)?1.2:1)*resistanceMultiplier(index,element,s.resPen+eidolonEnemyRes(index,element)+(d.archerQuantumUntil>d.turn&&element==='Quantum'?.2:0)+(d.luochaResUntil>d.turn?.2:0)+(d.avenResUntil>d.turn?.12:0)+(d.pelaIceUntil>d.turn&&element==='Ice'?.12:0)+(d.swResUntil>d.turn?d.swResAmount||.1:0)+(d.swWeaknessUntil>d.turn&&d.swWeakness===element?d.swWeaknessRes:0))*(1+generic+special)*(stateMultiplier??(d.toughness>0?.9:1))*(1-(scenario.enemyMitigation||0))*enemyMitigation(index);
     }
-    function breakDamage(actor,index,multiplier=1,element=data.characters[actor.id].element,label='Пробитие',cap=maxToughness,stateMultiplier){
+    function breakDamage(actor,index,multiplier=1,element=data.characters[actor.id].element,label='Пробитие',cap=dummies[index].maxToughness,stateMultiplier){
+      const maxToughness=dummies[index].maxToughness;
       if(!maxToughness||boss&&dummies[index].hp<=0)return 0;const type={Physical:2,Fire:2,Wind:1.5,Thunder:1,Ice:1,Quantum:.5,Imaginary:.5}[element];
       return creditBreak(actor,index,breakBase*type*(.5+Math.min(maxToughness,cap)/40)*multiplier*breakMultiplier(actor,index,false,element,stateMultiplier),label,'break');
     }
@@ -1210,12 +1264,14 @@
       record(actor,'Светлячок E2 · дополнительный ход');
     }
     function onBreak(actor,index,exo=false,element=data.characters[actor.id].element){
+      const maxToughness=dummies[index].maxToughness;
+      if(memory15&&!exo){dummies[index].commandStep=0;delete dummies[index].support;}
       const d=dummies[index];d.breaks++;actor.breakCount=(actor.breakCount||0)+1;
       const hmc=find('8005'),fugue=find('1225'),rappa=find('1317'),mei=find('1303'),booth=find('1315'),himeko=find('1003');
       d.distance+=10000*(.25+(hmc?.3:0)+(fugue?.15:0));
       const statusApplied=chanceOf('break-status:'+element,effectChance(actor,1.5,index,({Physical:'bleed',Fire:'burn',Wind:'wind',Thunder:'shock',Ice:'freeze',Quantum:'entangle',Imaginary:'imprisonment'})[element]));
       if(statusApplied&&element==='Imaginary'){d.distance+=3000*(1+breakValue(actor));d.breakSlowUntil=d.turn+1;}
-      if(statusApplied&&['Physical','Fire','Wind','Thunder','Ice','Quantum'].includes(element)){d.breakStatuses??={};const previous=d.breakStatuses[element];d.breakStatus={owner:actor.id,element,appliedOrder:previous?.remaining>0?(previous.appliedOrder??++dotSerial):++dotSerial,remaining:element==='Ice'||element==='Quantum'?1:2,stacks:element==='Wind'?breakRules.windStacks(previous?.remaining>0?previous.stacks:0,Boolean(boss&&index===0)):1,action:actor.actionKey};d.breakStatuses[element]=d.breakStatus;if(element==='Quantum')d.distance+=2000*(1+breakValue(actor));}
+      if(statusApplied&&['Physical','Fire','Wind','Thunder','Ice','Quantum'].includes(element)){d.breakStatuses??={};const previous=d.breakStatuses[element];d.breakStatus={owner:actor.id,element,appliedOrder:previous?.remaining>0?(previous.appliedOrder??++dotSerial):++dotSerial,remaining:element==='Ice'||element==='Quantum'?1:2,stacks:element==='Wind'?breakRules.windStacks(previous?.remaining>0?previous.stacks:0,isMajor(index)):1,action:actor.actionKey};d.breakStatuses[element]=d.breakStatus;if(element==='Quantum')d.distance+=2000*(1+breakValue(actor));}
       if(statusApplied&&element==='Ice')d.breakFrozen=true;
       breakDamage(actor,index,1,element,exo?'Экзопробитие':'Пробитие',maxToughness,exo?1:.9);
       if(statusApplied)debuffApplied(actor,index);
@@ -1223,9 +1279,9 @@
       if(rappa){rappa.rappaCharges=Math.min(rappa.s.eidolon>=6?15:10,(rappa.rappaCharges||0)+1);d.rappaVuln=.02+Math.min(.08,Math.max(0,stat(rappa).atk-2400)*.0001);d.rappaVulnUntil=d.turn+2;}
       if(fugue?.s.eidolon>=2)energy(fugue,3);
       if(fugue){const extra=.06+(breakValue(fugue)>=2.2?.12:0);for(const a of actors)if(a!==fugue){const before=a.buffs.find(b=>b.key==='fugueBreak')?.values.breakStacks||0;buff(a,fugue.id,'fugueBreak',{breakStacks:Math.min(2,before+1),breakEffect:Math.min(2,before+1)*extra},2);}}
-      if(actor.id==='8001')actor.destroyStacks=Math.min(2,(actor.destroyStacks||0)+1);if(booth?.duelUntil>booth?.turn&&index===0){booth.pocket=Math.min(3,(booth.pocket||0)+1);if(booth.s.eidolon>=2&&booth.pocketE2Turn!==booth.turn){booth.pocketE2Turn=booth.turn;gainSP();buff(booth,booth.id,'boothE2',{breakEffect:.3},2);}booth.duelUntil=0;energy(booth,10);record(booth,'Карманное преимущество · '+booth.pocket);}
+      if(actor.id==='8001')actor.destroyStacks=Math.min(2,(actor.destroyStacks||0)+1);if(booth?.duelUntil>booth?.turn&&index===0){booth.pocket=Math.min(3,(booth.pocket||0)+1);if(booth.s.eidolon>=2&&booth.pocketE2Turn!==booth.turn){booth.pocketE2Turn=booth.turn;gainSP(1,'refund',booth);buff(booth,booth.id,'boothE2',{breakEffect:.3},2);}booth.duelUntil=0;energy(booth,10);record(booth,'Карманное преимущество · '+booth.pocket);}
       if(mei){if(mei.s.eidolon>=4)buff(mei,mei.id,'meiE4',{breakEffect:1},3);breakDamage(mei,index,params('1303','04')[1]+(mei.s.eidolon>=6?2:0),'Ice','Талант Жуань Мэй');if(mei.meiUltUntil>mei.turn&&!d.rebloom&&!d.rebloomLock)d.rebloom={owner:mei.id};}
-      if(himeko)himeko.himekoCharges=boss&&index===0?3:Math.min(3,(himeko.himekoCharges||0)+1+(actor===himeko&&himeko.s.eidolon>=4&&actor.actionKind==='skill'?1:0));
+      if(himeko)himeko.himekoCharges=isMajor(index)?3:Math.min(3,(himeko.himekoCharges||0)+1+(actor===himeko&&himeko.s.eidolon>=4&&actor.actionKind==='skill'?1:0));
       const wolf=find('1006');if(wolf&&!wolf.defeated)silverBug(wolf,index,wolf.s.novaflare?1:.65);
       if(G?.has(actor,'111',4))energy(actor,3);
       const su=find('1206');if(su)sushangSpeed(su);
@@ -1237,9 +1293,10 @@
       if(actor.id==='1310'&&!exo)fireflyExtraTurn(actor);
     }
     function reduceToughness(actor,index,base,options={}){
+      const maxToughness=dummies[index].maxToughness;
       if(!maxToughness||base<=0)return;
       const d=dummies[index],element=options.element||data.characters[actor.id].element;
-      if(boss&&(d.hp<=0||boss.shield>0))return;
+      if(boss&&(d.hp<=0||boss.shield>0||d.barrier))return;
       const master=actor.id==='1224'&&find(actor.master);
       const full=d.toughness===0&&d.exo>0||hasWeakness(index,element)||options.ignoreWeakness||actor.acheronUlting||
         actor.id==='1308'&&options.ultimate||master&&hasWeakness(index,data.characters[master.id].element);
@@ -1255,7 +1312,7 @@
       record(actor,'Стойкость · цель '+(index+1)+' · −'+actual.toFixed(2)+' → '+d.toughness.toFixed(2)+(d.exo?' / экзо '+d.exo.toFixed(2):''),0,'toughness',null,{target:index,element,baseToughness:base,scaledToughness:amount,before,after:d.toughness,removed:actual,overflow,exoSpent,superEligible});
     }
     function superBreak(actor){
-      const hits=actor.breakHits||{};actor.breakHits={};if(!maxToughness)return;
+      const hits=actor.breakHits||{};actor.breakHits={};if(!Object.keys(hits).length)return;
       const h=find('8005'),f=find('1225'),dahlia=find('1321'),pre=dahlia?.dahliaUntil>dahlia?.turn,partner=dahlia&&(actor===dahlia||actor.id===dahlia.partner);
       for(const [key,hitsForTarget] of Object.entries(hits))for(const packet of hitsForTarget.packets||[{element:data.characters[actor.id].element,broken:hitsForTarget.broken,unbroken:hitsForTarget.all-hitsForTarget.broken,rate:hitsForTarget.rate}]){
         const i=Number(key),eligible=packet.broken+(pre?packet.unbroken*.9:0),rates=[];
@@ -1268,6 +1325,8 @@
       }
     }
     function enemyTurn(index){
+      const maxToughness=dummies[index].maxToughness;
+      dummies[index].memoryExposed=false;
       const d=dummies[index],frozen=Boolean(d.breakFrozen||d.freeze),breakTurnStatuses=Object.values(d.breakStatuses||{});
       for(const enemy of dummies)enemy.hysiCount=0;
       d.distance=10000;
@@ -1305,9 +1364,10 @@
       for(const key of dotKeys)if(d[key]?.expires<=d.turn)d[key]=null;
       for(const status of breakTurnStatuses)if(d.breakStatuses?.[status.element]===status)status.remaining--;
       for(const [element,status]of Object.entries(d.breakStatuses||{}))if(status.remaining<=0){delete d.breakStatuses[element];if(d.breakStatus===status)d.breakStatus=null;}
-      record(null,'Ход болванки '+(index+1),0,'enemy-turn',null,{target:index,recovered:!maxToughness||d.toughness>0,frozen,stalled});
+      record(null,boss?'Ход · '+d.name:'Ход болванки '+(index+1),0,'enemy-turn',null,{target:index,recovered:!maxToughness||d.toughness>0,frozen,stalled});
       if(!frozen&&!stalled&&(!maxToughness||d.toughness>0)&&!form.active){
-        if(boss&&d.hp>0)bossTurn(index);
+        if(waves&&d.hp>0)waveTurn(index);
+        else if(boss&&d.hp>0)bossTurn(index);
         else if(!boss&&scenario.enemyAttacks==='training'){
           if(scenario.incomingPower>0)enemyActionSequence(index,[{name:'Тренировочная атака '+(index+1),power:scenario.incomingPower,area:scenario.incomingArea}]);
           else trainingAttack(index);
@@ -1317,21 +1377,33 @@
       d.buffs=(d.buffs||[]).filter(b=>b.expires>d.turn);
     }
     function breakTick(index,multiplier=1,consume=true,onlyElement=null,deferExpiry=false){const d=dummies[index];for(const b of Object.values(d.breakStatuses||{})){if(boss&&d.hp<=0)break;if(onlyElement==='non-dot'?['Physical','Fire','Wind','Thunder'].includes(b.element):onlyElement&&b.element!==onlyElement)continue;if(!consume&&!['Physical','Fire','Wind','Thunder'].includes(b.element))continue;const a=find(b.owner);let base=0;
-      if(b.element==='Physical')base=breakRules.bleedBase(d.maxHP??Infinity,maxToughness,Boolean(boss&&index===0));
+      const maxToughness=d.maxToughness;
+      if(b.element==='Physical')base=breakRules.bleedBase(d.maxHP??Infinity,maxToughness,isMajor(index));
       if(b.element==='Fire')base=breakBase;if(b.element==='Thunder')base=2*breakBase;if(b.element==='Wind')base=breakBase*b.stacks;
       if(b.element==='Ice')base=breakBase;if(b.element==='Quantum')base=.6*breakBase*(.5+maxToughness/40)*b.stacks;
       const dot=['Physical','Fire','Wind','Thunder'].includes(b.element);if(!a||b.remaining<=0)continue;creditBreak(a,index,base*breakMultiplier(a,index,dot,b.element)*multiplier,(consume?'Эффект пробития':'Подрыв пробития')+' · '+b.element,dot?'break-dot':'break');if(dot){if(b.element==='Fire')firekiss(index);hysiExtra(index);arcanaAdd(index);}if(consume&&!deferExpiry&&--b.remaining<=0){delete d.breakStatuses[b.element];if(d.breakStatus===b)d.breakStatus=null;}}
     }
     function dahliaBless(duration=3){const a=find('1321');if(!a)return;const be=.5+.24*breakValue(a);for(const ally of actors)if(ally!==a)buff(ally,a.id,'dahliaBE',{breakEffect:be},duration);record(a,'Георгина · командный эффект пробития');}
     function yukongAction(actor,key=actor.actionKey){const y=find('1207');if(y?.bow>0&&actor.yukongCredit!==key){actor.yukongCredit=key;energy(y,2);}}
-    function gainSP(n=1){const actual=Math.min(n,maxSP-sp);sp=Math.min(maxSP,sp+n);rinSP(actual);const a=find('1015');if(a&&sp>=4){a.archerCritUntil=a.turn+1;record(a,'Страж · крит. урон +120%');}}
+    function gainSP(n=1,source='recovery',provider=activeActor){
+      if(copying&&copying===provider||n===0)return 0;
+      if(!Number.isInteger(n)||n<0)throw Error('Некорректное восстановление SP.');
+      const result=resourceRules.credit(sp,n,maxSP,1);
+      sp=result.after;
+      if(scenario.audit)record(provider,'Восстановление SP',0,'sp-gain',null,{...result,source,provider:provider?.id??null});
+      // Rin and Archer read UnclampedDelta. Actual SP and the reserve stay separate.
+      rinSP(n,provider);
+      const a=find('1015');
+      if(present(a)&&sp>=4){a.archerCritUntil=a.turn+1;record(a,'Страж · крит. урон +120%');}
+      return result.overflow;
+    }
     function resonance(actor,n){actor.resonance=Math.min(99,(actor.resonance||0)+n);actor.resonanceEarned=(actor.resonanceEarned||0)+n;actor.resource=actor.resonance;}
     function drawTile(actor,n=1){actor.tiles??=[];for(let k=0;k<n;k++){actor.tiles.push(pick('qingque-tile',3));if(actor.tiles.length>4){const counts=[0,0,0];for(const t of actor.tiles)counts[t]++;const least=Math.min(...actor.tiles.map(t=>counts[t]));actor.tiles.splice(actor.tiles.findIndex(t=>counts[t]===least),1);}}actor.kong=actor.tiles.length===4&&actor.tiles.every(t=>t===actor.tiles[0]);}
     function coup(actor,cast,ownHooks=false){
       const c=find('1412');if(!c||c.merit!==actor.id||c.cCharge<6||copying||!['SingleAttack','Blast','AoE','Bounce'].includes(skill(actor.id,'02')?.effect))return;
       const costs=['energy','resource','syzygy','inspiration','ink','will','charges','pocket','squama','transmigration','bladeUntil','distance','answers','resonance','resonanceEarned','manaBurst','saberEnhanced','mydeiCharge'];
       const snapshot=Object.fromEntries(costs.map(k=>[k,actor[k]])),interpret=dummies.map(d=>d.interpret),old=actor.actionKind;c.coupActive=true;copying=actor;actor.peerageOriginal=true;beginAction(actor);actor.actionKind='skill';record(c,'Внезапная атака → '+data.characters[actor.id].name);
-      cast();if(G&&!ownHooks&&!['1205','1405'].includes(actor.id))G.afterSkill(actor);
+      cast();if(G&&!ownHooks&&!['1205','1405'].includes(actor.id))finishSkill(actor);
       for(const k of costs)actor[k]=snapshot[k];dummies.forEach((d,i)=>{d.interpret=interpret[i];});copying=null;c.coupActive=false;c.cCharge=Math.max(0,c.cCharge-6);if(c.ode==='cerydra')c.cCharge=Math.min(8,c.cCharge+1);c.resource=c.cCharge;actor.actionKind=old;beginAction(actor);
     }
     function cCharge(actor,n){if(actor.coupActive)return;const before=actor.cCharge||0;actor.cCharge=Math.min(8,before+n);actor.resource=actor.cCharge;if(before<6&&actor.cCharge>=6){const ally=find(actor.merit);if(ally)cleanseControl(ally,actor);}}
@@ -1506,15 +1578,15 @@
         }
       }finally{settlingFinal=false;}
     }
-    function evanEnergy(a,value,fromBanger=false){if(value<=0||copying===a)return;a.energy=Math.min(480,a.energy+value);a.foxEnergy=(a.foxEnergy||0)+Math.min(240,value);if(!fromBanger)addBanger(a,Math.min(100,value)*(a.s.eidolon>=2?2:1),true);while(a.foxEnergy>=240){a.foxEnergy-=240;queueFinal('fox',a);}}
+    function evanEnergy(a,value,fromBanger=false){if(value<=0||copying===a)return;a.foxEnergy=(a.foxEnergy||0)+Math.min(240,value);if(!fromBanger)addBanger(a,Math.min(100,value)*(a.s.eidolon>=2?2:1),true);while(a.foxEnergy>=240){a.foxEnergy-=240;queueFinal('fox',a);}}
     function evanElation(a,points){const p=elationParams(a);elationHit(a,p[1],allTargets(),'Эванесса · Мрачный разрыв',points,{toughness:10,ahaSkill:true});addBanger(a,p[0]+(a.s.eidolon>=1?10:0));}
     function foxAttack(a){beginAction(a);a.actionKind='followup';a.followups++;a.foxVulnUntil=a.turn+3;debuffApplied(a);hit(a,1,allTargets(),'Учитель Лиса · бонус-атака',{followup:true,toughness:10});if(banger(a)>0)elationHit(a,.25,allTargets(),'Учитель Лиса · Радость',banger(a),{kind:'additional'});energy(a,10);if(a.s.eidolon>=1)evanElation(a,banger(a));afterAttack(a,false,'followup');}
     function wolfGain(a,n){a.resource=Math.min(300,(a.resource||0)+n);if(a.godmode&&a.s.eidolon>=2){const count=Math.floor(a.resource/120);if(count>(a.wolfExtraCount||0)){a.wolfExtraCount=count;a.distance=0;a.godBasics=Math.max(-1,a.godBasics-1);record(a,'Волк 999 E2 · дополнительный ход');}}}
     function wolfSpend(){const a=find('1506');if(a?.godmode&&banger(a)>0&&chanceOf('wolf-box',(a.boxChance??1))){a.boxChance=(a.boxChance??1)*.2;queueFinal('box',a);}}
     function wolfBox(a,forced=false){if(!a.godmode||(!forced&&banger(a)<=0))return;const amount=elationHit(a,params(a.id,'03')[2]/dummies.length,allTargets(),'Волк 999 · коробочка',banger(a),{kind:'additional'}),choice=scenario.wolfBoxGift||'cycle';a.boxCounter=(a.boxCounter||0)+1;const gift=choice==='cycle'?['sword','sp','punchline'][(a.boxCounter-1)%3]:choice;
-      if(gift==='sword')trueHit(a,amount*.2,[0],'Коробочка · меч');if(gift==='sp')gainSP(2);if(gift==='punchline')punch(3);record(a,'Коробочка · '+({sword:'Меч',sp:'Возврат SP',punchline:'Юмор'}[gift]));}
+      if(gift==='sword')trueHit(a,amount*.2,[0],'Коробочка · меч');if(gift==='sp')gainSP(2,'gift',a);if(gift==='punchline')punch(3);record(a,'Коробочка · '+({sword:'Меч',sp:'Возврат SP',punchline:'Юмор'}[gift]));}
     function waveFervor(a,n){const before=a.fervor||0;a.fervor=Math.min(a.s.eidolon>=2?50:30,before+n);a.resource=a.fervor;if(a.s.eidolon>=1){for(let i=Math.floor(before/10);i<Math.floor(a.fervor/10);i++)queueFinal('wave',a);if(a.fervor>=10)a.wavePrimed=true;}else if(a.fervor>=10&&!a.wavePrimed){a.wavePrimed=true;queueFinal('wave',a);}}
-    function waveAttack(a,points,enhanced){useElationRelics(a);const previous=a.waveActing;a.waveActing=true;beginAction(a);if(scenario.audit)record(a,'Прибой · расчёт навыка Радости',0,'wave-skill',null,{punchlineUsed:points,instant:aha.acting});const solo=elationActors.length===1;if(solo){a.followups++;if(G)G.followupStart(a,actors);}const p=data.character_skills[a.id+(enhanced?'21':'20')].params[9+(a.s.eidolon>=3?1:0)+(a.s.eidolon>=5?1:0)],opt={kind:solo?'followup':'elation',followup:solo,group:solo,toughness:0,ahaSkill:aha.acting};elationHit(a,p[0],allTargets(),enhanced?'Прибой · Ставлю всё!':'Прибой · Поднимем бокалы!',points,opt);for(let n=0;n<p[enhanced?2:1];n++)elationHit(a,p[enhanced?3:2],[randomTarget()],'Прибой · отскок',points,opt);if(enhanced){const count=a.fervor||0;if(a.s.eidolon<6||aha.acting){a.fervor=0;a.resource=0;a.wavePrimed=false;}for(let n=0;n<count;n++)elationHit(a,p[1],[randomTarget()],'Прибой · расход Пыла',points,opt);}if(solo&&G)G.followupEnd(a);afterAttack(a,false,solo?'followup':'elation');a.waveActing=previous;}
+    function waveAttack(a,points,enhanced){useElationRelics(a);const previous=a.waveActing;a.waveActing=true;beginAction(a);if(scenario.audit)record(a,'Прибой · расчёт навыка Радости',0,'wave-skill',null,{punchlineUsed:points,instant:aha.acting,enhanced,fervorHits:enhanced?a.fervor||0:0});const solo=elationActors.length===1;if(solo){a.followups++;if(G)G.followupStart(a,actors);}const p=data.character_skills[a.id+(enhanced?'21':'20')].params[9+(a.s.eidolon>=3?1:0)+(a.s.eidolon>=5?1:0)],opt={kind:solo?'followup':'elation',followup:solo,group:solo,toughness:0,ahaSkill:aha.acting};elationHit(a,p[0],allTargets(),enhanced?'Прибой · Ставлю всё!':'Прибой · Поднимем бокалы!',points,opt);for(let n=0;n<p[enhanced?2:1];n++)elationHit(a,p[enhanced?3:2],[randomTarget()],'Прибой · отскок',points,opt);if(enhanced){const count=a.fervor||0;if(a.s.eidolon<6||aha.acting){a.fervor=0;a.resource=0;a.wavePrimed=false;}for(let n=0;n<count;n++)elationHit(a,p[1],[randomTarget()],'Прибой · расход Пыла',points,opt);}if(solo&&G)G.followupEnd(a);afterAttack(a,false,solo?'followup':'elation');a.waveActing=previous;}
     function finalElationSkill(a,points){
       if(a.id==='1505')evanElation(a,points);
       if(a.id==='1506'){if(a.godmode){for(let n=0;n<6;n++)elationHit(a,data.character_skills['150621'].params[9+(a.s.eidolon>=3?1:0)+(a.s.eidolon>=5?1:0)][0],[randomTarget()],'Волк 999 · Демонстрация урона',points+(a.s.eidolon>=4?aha.punchline*5:0),{toughness:10/6,ahaSkill:true});a.boxChance=1;}else{wolfGain(a,15);record(a,'Волк 999 · Ход от профи');}if(points>=20)wolfGain(a,20);if(points>=40)wolfGain(a,20);return a.godmode?'attack':'noAttack';}
@@ -1540,15 +1612,15 @@
     }
     function mood(a,n,source=null){if(!a)return;const action=turnOwner?turnOwner.id+':'+turnOwner.turn:'event:'+eventSerial;if(a.s.eidolon>=2&&source&&source!==a&&a.moodE2Action!==action){a.moodE2Action=action;n+=2;}a.mood=Math.min(a.s.eidolon>=2?70:50,(a.mood||0)+n);a.resource=a.mood;const m=memo(a.id);if(m?.active){const count=a.mood>=12?3:a.mood>=6?2:1;if(count>(a.birds||1)){energy(a,20*(count-a.birds));a.birds=count;}if(count===3&&!a.fever){a.fever=true;if(a.s.eidolon>=4){a.mood+=12;a.resource=a.mood;}summerEnergy(a);a.summerDistance=10000;m.distance=0;record(a,'Раж · Музыканты выходят на сцену');}}
       if(source&&source!==a){const s=stat(source),r=stat(a);if(s.atk>r.atk)buff(source,a.id,'summerGift',{flatAtk:r.hp*(.16+(a.mood||0)*.004)},2);else buff(source,a.id,'summerGift',{critDamage:.4+(a.mood||0)*.015},2);}
-      const key=turnOwner?turnOwner.id+':'+turnOwner.turn:'event:'+eventSerial;if(a.rhythmKey!==key&&a.rhythm>0){a.rhythmKey=key;a.rhythm--;energy(a,3/stat(a).energyRegen);}}
+      const key=turnOwner?turnOwner.id+':'+turnOwner.turn:'event:'+eventSerial;if(a.rhythmKey!==key&&a.rhythm>0){a.rhythmKey=key;a.rhythm--;energy(a,3,'fixed');}}
     function summerRecord(actor,damage){const a=find('1512');if(a?.s.eidolon>=1&&actor!==a&&memo('1512').active)a.summerBank=(a.summerBank||0)+damage;}
-    function summerEnergy(a){if(a.s.eidolon>=6&&!a.summerEnergyUsed){a.summerEnergyUsed=true;energy(a,140/stat(a).energyRegen);}}
+    function summerEnergy(a){if(a.s.eidolon>=6&&!a.summerEnergyUsed){a.summerEnergyUsed=true;energy(a,140,'fixed');}}
     function summerTick(a){summerEnergy(a);a.summerDistance=10000;a.mood=Math.max(0,a.mood-Math.max(12,a.mood*.5));a.resource=a.mood;record(a,'Раж · отсчёт, Настроение '+a.mood);if(a.mood===0){const m=memo(a.id);m.active=false;m.unit.currentHP=0;a.memoryActive=false;a.fever=false;a.summerBank=0;a.birds=0;a.distance=Math.max(0,a.distance-5000);record(a,'Музыканты · исчезновение');}}
     function finalMemoryTurn(m){if(m.owner.id==='1512'&&m.owner.fever){memoHit(m,0,allTargets(),'Щебечущий квартет',{baseDamage:memoStat(m).hp*(1.5+data.character_skills['1151201'].params[m.owner.s.eidolon>=5?6:5][1]-data.character_skills['1151201'].params[5][1]+(m.owner.s.eidolon>=6?1:0)),toughness:10});const a=m.owner;if(a.s.eidolon>=1&&(a.summerBank||0)>0){trueHit(a,a.summerBank*(.11+a.mood*.001),[0],'Зарянка: Яснопея E1 · записанный урон');a.summerBank*=.5;}afterAttack(a,false,'memo');}}
     function syncDemiHP(){const c=find('1415'),m=memo('1415');if(c&&m?.active)m.unit.currentHP=memoStat(m).hp*c.currentHP/stat(c).hp;}
     function finalHealing(target,healer){if(aeon&&target===aeon&&healer!==aeon&&!aeon.wishFromSustain){aeon.wishFromSustain=true;wishpower(1);}const r=find('1512');if(!r||healer.id===r.id)return;if(target.id===r.id)r.rhythm=Math.min(12,(r.rhythm||0)+12);const key=turnOwner?turnOwner.id+':'+turnOwner.turn:'event:'+eventSerial;if(r.healMoodKey!==key){r.healMoodKey=key;mood(r,1,healer._memo?.owner||healer);}}
-    function novaAssist(n,user,extra=false){if(n.novaActing||form.active)return;const old=n.actionKind;n.novaActing=true;beginAction(n);n.actionKind='skill';if(G)G.beforeSkill(n);energy(n,18);if(!extra){n.novaUsed=true;if(user!==n)energy(user,4);if(user!==n&&companions.has(user.id)){n.protocol=['1001','1003','1004','1224','1413'].includes(user.id)?'decimation':'verdict';record(n,'Совместный протокол · '+(n.protocol==='verdict'?'Вердикт':'Уничтожение'));}}
-      const p=params(n.id,'22'),bonus=n.s.eidolon>=6&&user!==n?.75:0;if(n.s.eidolon>=6&&user!==n)n.novaSource=Math.min(6,(n.novaSource||0)+1);if(n.s.eidolon>=4)for(const ally of actors)buff(ally,n.id,'novaE4',{resPen:ally===n?.3:.2},2);hit(n,user===n?p[3]:p[0],allTargets(),'Звездопроходец · поддержка',{toughness:10,bonus});for(let i=0;i<(user===n?p[4]:p[1])+(n.s.eidolon>=1?1:0);i++)hit(n,user===n?p[5]:p[2],[randomTarget()],'Звездопроходец · отскок',{toughness:2,bonus});afterAttack(n,false,'skill');if(G)G.afterSkill(n);n.novaActing=false;n.actionKind=old;}
+    function novaAssist(n,user,extra=false){if(n.novaActing||form.active)return;const old=n.actionKind;n.novaActing=true;beginAction(n);n.actionKind='skill';if(G)G.beforeSkill(n);energy(n,18);if(!extra){n.novaUsed=true;if(user!==n)energy(user,4,'ally-scaled',n);if(user!==n&&companions.has(user.id)){n.protocol=['1001','1003','1004','1224','1413'].includes(user.id)?'decimation':'verdict';record(n,'Совместный протокол · '+(n.protocol==='verdict'?'Вердикт':'Уничтожение'));}}
+      const p=params(n.id,'22'),bonus=n.s.eidolon>=6&&user!==n?.75:0;if(n.s.eidolon>=6&&user!==n)n.novaSource=Math.min(6,(n.novaSource||0)+1);if(n.s.eidolon>=4)for(const ally of actors)buff(ally,n.id,'novaE4',{resPen:ally===n?.3:.2},2);hit(n,user===n?p[3]:p[0],allTargets(),'Звездопроходец · поддержка',{toughness:10,bonus});for(let i=0;i<(user===n?p[4]:p[1])+(n.s.eidolon>=1?1:0);i++)hit(n,user===n?p[5]:p[2],[randomTarget()],'Звездопроходец · отскок',{toughness:2,bonus});afterAttack(n,false,'skill');if(G)finishSkill(n);n.novaActing=false;n.actionKind=old;}
     function novaAllyAssist(a){
       const n=find('1510');
       if(!n||n.defeated||n===a||n.assistUses<=0||a.departed||scenario.novaAssistPolicy==='off')return false;
@@ -1567,13 +1639,13 @@
     function novaTrigger(n){if(n.novaActing||n.novaProcs>=2+(n.s.eidolon>=1?1:0))return;n.novaProcs++;queueFinal('nova',n);}
     function finalAfterAttack(a,targets,kind,isUltimate,wasFollow,hasAttackTargets){
       if(kind==='memo')futureAction(a,kind);
-      const av=find('1513');if(av&&a!==av&&!av.waveActing&&hasAttackTargets){punch(1);waveFervor(av,1);if(elationActors.length===1){addBanger(av,2);punch(1);av.soloAhaBoost=(av.soloAhaBoost||0)+25;}}waveAction(a,kind);
+      const av=find('1513');if(present(av)&&a!==av&&!av.waveActing&&hasAttackTargets){punch(1);waveFervor(av,1);if(elationActors.length===1){addBanger(av,2);punch(1);av.soloAhaBoost=(av.soloAhaBoost||0)+25;}}waveAction(a,kind);
       const r=find('1512');if(r&&!r.defeated&&hasAttackTargets){mood(r,1,a);if(a.buffs.some(b=>b.key==='summerGuest'&&b.expires>=a.turn))mood(r,2,a);}
       if(a.ode==='aglaea'&&a.romantic){a.romantic=false;energy(a,70);}if(a.ode==='hysilens'&&a.odeHysiEnergy){a.odeHysiEnergy=false;energy(a,60);}if(a.ode==='hysilens'&&['basic','skill'].includes(kind))detonate(targets,kind==='skill'?.8:.6);
       if(a.ode==='trailblazer'&&kind==='basic'&&a.epic!==undefined&&a.actionKey!==a.odeMemKey){a.odeMemKey=a.actionKey;queueFinal('demi',find('1415'),{attack:true});}
       const n=find('1510');if(n&&!n.defeated&&n!==a&&n.protocol==='decimation'&&!n.novaActing&&hasAttackTargets){n.novaCount=(n.novaCount||0)+targets.length;const limit=n.s.eidolon>=1?6:9;if(n.novaCount>=limit){n.novaCount-=limit;novaTrigger(n);}}
     }
-    function waveAction(a,kind){const av=find('1513');if(!av||a===av||!['basic','skill','ultimate','followup'].includes(kind)||av.waveCredits>=6||a.waveCredit===a.actionKey)return;a.waveCredit=a.actionKey;av.waveCredits=(av.waveCredits||0)+1;for(const b of actors)buff(b,av.id,'waveCD',{critDamage:.48},3);waveFervor(av,2);}
+    function waveAction(a,kind){const av=find('1513');if(!present(av)||a===av||!['basic','skill','ultimate','followup'].includes(kind)||av.waveCredits>=6||a.waveCredit===a.actionKey)return;a.waveCredit=a.actionKey;av.waveCredits=(av.waveCredits||0)+1;for(const b of actors)buff(b,av.id,'waveCD',{critDamage:.48},3);waveFervor(av,2);}
     function finalAction(a){futureAction(a,a.actionKind);waveAction(a,a.actionKind);if(a.id==='1415')futureReset();}
     function finalStartTurn(a){if(a.odeAnaxaUntil<=a.turn)a.odeAnaxaHits=0;if(a.id==='1510'){if(a.assistUses===1)energy(a,5);if(a.navUntil>a.turn)a.assistUses=a.s.eidolon>=2?Math.min(2,a.assistUses+1):1;}if(a.id==='1506'&&a.godmode)a.actionKind='basic';}
     function finalAfterUlt(a){const n=find('1510');if(n&&n!==a&&n.protocol==='verdict'){n.novaUltCount=(n.novaUltCount||0)+1;if(n.novaUltCount>=(n.s.eidolon>=1?1:2)){n.novaUltCount=0;novaTrigger(n);}}if(a.id==='1415')demiHistory(a);if(a.id==='1409'&&a.odeSky>0)a.odeSky--;}
@@ -1588,8 +1660,8 @@
         if(id==='1506'){punch(5);hit(a,params(id,'02')[0],all,'Волк 999 · Буст стрельбы',{toughness:10});if(banger(a)>0)elationHit(a,.4,all,'Волк 999 · хит навыка');afterAttack(a);}
         if(id==='1512'){const had=memo(id).active,m=spawnMemory(id);if(had){heal(m.unit,memoStat(m).hp,a);mood(a,6,a);}record(a,'Музыканты · призыв / восстановление');}
         if(id==='1513'){const p=params(id,'02');a.waveCredits=0;if(a.s.eidolon>=4)for(const ally of actors)buff(ally,id,'waveE4',{},3);energy(a,30);punch(p[1]);waveFervor(a,p[2]);hit(a,p[0],all,'Прибой · Смертельный удар',{toughness:10});if(banger(a)>0)elationHit(a,params(id,'04')[1],all,'Прибой · хит навыка');afterAttack(a);}
-        if(G)G.afterSkill(a);
-      }else{const enhanced=id==='1415'&&a.ripple;if(!enhanced)gainSP();if(!['1415','1506'].includes(id))energy(a,20);
+        if(G)finishSkill(a);
+      }else{const enhanced=id==='1415'&&a.ripple;if(!enhanced)gainSP(1,'basic',a);if(!['1415','1506'].includes(id))energy(a,20);
         if(id==='1415'){cyreneGain(enhanced?3:1);hit(a,0,[0],enhanced?'Навстречу любви и завтрашнему дню':'Кирена · базовая',{baseDamage:stat(a).hp*(enhanced?.3:.5),toughness:enhanced?5:10});if(enhanced)hit(a,0,all,'Кирена · волна будущего',{baseDamage:stat(a).hp*.3,toughness:5});}
         else if(id==='1512')hit(a,0,[0],'Яснопея · базовая',{baseDamage:stat(a).hp*.5,toughness:10});
         else{hit(a,1,[0],'Базовая атака',{toughness:10});if(id==='1506'&&banger(a)>0)elationHit(a,.4,[0],'Волк 999 · хит базовой');}afterAttack(a,false,'basic');if(G)G.afterBasic(a);
@@ -1599,11 +1671,11 @@
     function novaUltimate(a){a.novaProcs=0;const p=params(a.id,'03');let source=3+(a.novaSource||0);a.novaSource=0;function pulse(){if(a.s.eidolon>=6&&source>=6)hit(a,1.6,allTargets(),'Химеко Нова E6 · импульс',{kind:'additional',ultimate:true,toughness:0});hit(a,p[2],allTargets(),'Звездопроходец · орбитальный импульс',{toughness:1});for(let n=0;n<source;n++)hit(a,source>=3?.6:.3,[randomTarget()],'Орбитальный импульс · отскок',{toughness:0});source=0;}
       pulse();for(let i=0;i<6;i++){hit(a,p[0],allTargets(),'Звездопроходец · луч '+(i+1),{toughness:2});source+=a.s.eidolon>=6?2:1;if(source>=(a.s.eidolon>=6?6:3))pulse();}for(let n=0;n<3;n++)hit(a,p[6],[randomTarget()],'Звездопроходец · Последний удар',{toughness:1});afterAttack(a,true);}
     function finalUlt(a){const id=a.id,all=allTargets();
-      if(id==='1415'){if(!a.ripple){a.resource=Math.max(0,a.resource-24);a.ripple=true;a.cyreneZoneUntil=Infinity;const old=stat(a).hp,m=spawnMemory(id);addHP(a,Math.max(0,stat(a).hp-old));m.unit.currentHP=memoStat(m).hp;m.history=1;for(const ally of actors)if(ally!==a){if(a.s.eidolon>=6)ally.distance=0;if(ally.id==='1220')ally.resource=Math.max(6,ally.resource);else if(ally.id==='1308')ally.resource=Math.max(9,ally.resource);else if(ally.id==='1407')ally.resource=Math.max(34000,ally.resource);else if(ally.id==='1408')ally.resource=Math.max(12,ally.resource);else if(ally.id==='1506')wolfGain(ally,Math.max(0,60-ally.resource));else ally.energy=Math.max(ally.energy,data.characters[ally.id].max_sp);}record(a,'Рябь прошлого · ульты команды активированы');}else a.resource=Math.max(0,a.resource-12);queueFinal('demi',a);return true;}
+      if(id==='1415'){if(!a.ripple){a.resource=Math.max(0,a.resource-24);a.ripple=true;a.cyreneZoneUntil=Infinity;const old=stat(a).hp,m=spawnMemory(id);addHP(a,Math.max(0,stat(a).hp-old));m.unit.currentHP=memoStat(m).hp;m.history=1;for(const ally of actors)if(ally!==a){if(a.s.eidolon>=6)ally.distance=0;if(ally.id==='1220')ally.resource=Math.max(6,ally.resource);else if(ally.id==='1308')ally.resource=Math.max(9,ally.resource);else if(ally.id==='1407')ally.resource=Math.max(34000,ally.resource);else if(ally.id==='1408')ally.resource=Math.max(12,ally.resource);else if(ally.id==='1506')wolfGain(ally,Math.max(0,60-ally.resource));else if(ally===aeon)wishpower(Math.max(0,8-ally.resource));else energyFloor(ally,data.characters[ally.id].max_sp);}record(a,'Рябь прошлого · ульты команды активированы');}else a.resource=Math.max(0,a.resource-12);queueFinal('demi',a);return true;}
       if(id==='1506'){a.resource=Math.max(0,a.resource-60);a.godmode=true;a.godBasics=0;a.wolfExtraCount=0;if(a.s.eidolon>=2)for(const b of a.buffs)b.expires++;a.boxChance=1;wolfGain(a,20);a.distance=0;record(a,'Непобедимый игрок · 3 усиленные базовые');return true;}
       if(id==='1505'){
         const p=params(id,'03'),talent=params(id,'04'),count=p[1]+(all.length===1?4:all.length===2?2:1);
-        if(a.s.eidolon>=6&&(a.ults-1)%4===0)energy(a,120/stat(a).energyRegen);
+        if(a.s.eidolon>=6&&(a.ults-1)%4===0)energy(a,120,'fixed');
         const points=banger(a)>0?Math.max(data.characters[id].max_sp,banger(a)):0;
         hit(a,p[0],all,'Эванесса · Песнь меча',{toughness:20});
         if(points)elationHit(a,talent[6],allTargets(),'Эванесса · Радость ульты',points);
@@ -1616,7 +1688,7 @@
         afterAttack(a,true);return true;
       }
       if(id==='1510'){novaUltimate(a);return true;}
-      if(id==='1512'){const target=focusFor(a);if(target===a)return true;target.distance=0;const p=params(id,'03');energy(target,data.characters[target.id].max_sp*p[2]/stat(target).energyRegen);buff(target,id,'summerGuest',{},p[1]);targetedRelics(a,target);assist(target,a);record(a,'Особый гость → '+data.characters[target.id].name);return true;}
+      if(id==='1512'){const target=focusFor(a);if(target===a)return true;target.distance=0;const p=params(id,'03');energy(target,data.characters[target.id].max_sp*p[2],'ally-percent',a);buff(target,id,'summerGuest',{},p[1]);targetedRelics(a,target);assist(target,a);record(a,'Особый гость → '+data.characters[target.id].name);return true;}
       if(id==='1513'){const p=params(id,'03');punch(p[2]);waveFervor(a,p[1]);buff(a,id,'waveSpeed',{speedPct:p[3]},p[4]);hit(a,p[0],all,'Прибой · Победа над волнами',{toughness:20});if(banger(a)>0)elationHit(a,params(id,'04')[2],all,'Прибой · хит ульты');afterAttack(a,true);return true;}return false;
     }
     function finalInit(){const c=find('1415');if(c){const count=actors.filter(a=>a!==c&&(heirs.has(a.id)||data.characters[a.id].path==='Memory')).length;c.resource=[0,2,3,6][Math.min(3,count)]+(c.s.eidolon>=2?12:0);futureReset();}const n=find('1510');if(n){n.assistUses=1;n.novaProcs=0;}const av=find('1513');if(av){av.fervor=0;av.waveCredits=0;}const r=find('1512');if(r){r.mood=0;r.rhythm=0;r.birds=0;}}
@@ -1669,7 +1741,7 @@
       if(bonus===.2)refreshPunklorde(actor);
     }
     function banger(a){return (a.bangers||[]).filter(b=>b.expires>=a.turn).reduce((n,b)=>n+b.value,0);}
-    function addBanger(a,n,fromEnergy=false){if(a.id==='1505'&&!fromEnergy)evanEnergy(a,n,true);a.bangers??=[];a.bangers.push({value:n,expires:a.id==='1503'?Infinity:a.turn+(['1502','1513'].includes(a.id)||a.id==='1505'&&a.s.eidolon>=6?3:2)});if(a.id==='1503'){let excess=banger(a)-(facesActive()?75:50);for(const b of a.bangers){const d=Math.min(excess,b.value);if(d>0){b.value-=d;excess-=d;}}}}
+    function addBanger(a,n,fromEnergy=false){if(a.id==='1505'&&!fromEnergy)energy(a,n,'banger');a.bangers??=[];a.bangers.push({value:n,expires:a.id==='1503'?Infinity:a.turn+(['1502','1513'].includes(a.id)||a.id==='1505'&&a.s.eidolon>=6?3:2)});if(a.id==='1503'){let excess=banger(a)-(facesActive()?75:50);for(const b of a.bangers){const d=Math.min(excess,b.value);if(d>0){b.value-=d;excess-=d;}}}}
     function punch(n){aha.punchline+=n;aha.gainedPunchline=(aha.gainedPunchline||0)+Math.max(0,n);if(aeon&&aha.punchline>=40&&!aeon.humorTriggered){aeon.humorTriggered=true;wishpower(1);for(const ally of actors)buff(ally,aeon.id,'aeonHumor',{critDamage:aeon.s.eidolon>=5?.44:.4},3);}const wolf=find('1506');if(wolf)wolfGain(wolf,n);record(null,'Юмор +'+n);}
     function ahaSpeed(){return (aeon?.s.baseSpeed??80)+(find('1513')?.soloAhaBoost||0)+elationActors.map(a=>stat(a).speed).sort((a,b)=>b-a).reduce((n,s,i)=>n+s/(5*2**i),0);}
     function wishpower(amount){
@@ -1691,7 +1763,7 @@
         elationHit(a,.2,allTargets(),'Эон Аха · дополнительный урон Эманатора',banger(a),{kind:'additional',element:data.characters[target.id].element});
         gainSP();
         afterAttack(a,false,'skill');
-        if(G)G.afterSkill(a);
+        if(G)finishSkill(a);
       }else{
         a.actionKind='basic';
         gainSP();
@@ -1731,7 +1803,7 @@
         a.thrill=(a.thrill||0)+2;
       }
       if(a.id==='1502'){for(const d of dummies)d.yaoVulnUntil=d.turn+3;debuffApplied(a);const p=elationParams(a),scale=a.s.eidolon>=6?2:1;elationHit(a,p[0]*scale,allTargets(),'Яо Гуан · огни счастья',points,{toughness:10,ahaSkill:true});for(let n=0;n<p[4];n++)elationHit(a,p[5]*scale,[randomTarget()],'Яо Гуан · отскок Радости',points,{toughness:2,ahaSkill:true});gainSP();}
-      if(a.id==='1503'){const c=elationParams(a)[Math.max(0,Math.min(4,elationActors.length)-1)]*(aha.yaoExtra&&find('1502')?.s.eidolon>=4?1.5:1)*(a.s.eidolon>=4?2:1);for(const ally of actors)ally.pearlNext={points,coefficient:c};record(a,'Жемчуг · следующий удар команды');}
+      if(a.id==='1503'){const c=elationParams(a)[Math.max(0,Math.min(4,elationActors.length)-1)]*(aha.yaoExtra&&find('1502')?.s.eidolon>=4?1.5:1)*(a.s.eidolon>=4?2:1);for(const ally of actors)ally.pearlNext={coefficient:c};record(a,'Жемчуг · следующий удар команды');}
       if(a.id==='8009'){
         const p=elationParams(a);
         if(a.s.eidolon>=4){for(const d of dummies)d.tbE4Until=d.turn+2;debuffApplied(a);}
@@ -1742,7 +1814,7 @@
       }
       const finalHandled=finalElationSkill(a,points);if(!['1506','1513'].includes(a.id))energy(a,5);if(a.id!=='1503'&&finalHandled!=='noAttack')afterAttack(a,false,a.id==='1513'&&elationActors.length===1?'followup':'elation');
     }
-    function ahaTurn(fixed){if(aha.acting||form.active)return;aha.acting=true;aha.count++;aha.instantDamage=0;const points=fixed??aha.punchline;record(null,'Аха · '+(fixed===undefined?'ход':'дополнительный ход')+' · Юмор '+points);
+    function ahaTurn(fixed){if(aha.acting||form.active)return;aha.acting=true;aha.count++;aha.instantDamage=0;const points=fixed??aha.punchline;aha.instantPoints=points;record(null,'Аха · '+(fixed===undefined?'ход':'дополнительный ход')+' · Юмор '+points);
       for(const [order,a] of elationActors.entries()){
         if(a===aeon)continue;
         // Waveflair uses the current Instant's Punchline. Stored Banger powers his Skill and Ultimate hits.
@@ -1756,7 +1828,7 @@
         addBanger(aeon,points);wishpower(1);afterAttack(aeon,false,'elation');
       }
       if(fixed===undefined){aha.punchline=Math.max(0,aha.punchline-points)+(facesActive()?points*.1:0);for(const pool of aha.temporaryPools||[])pool.remaining*=facesActive()?.1:0;}
-      aha.acting=false;const sparxie=find('1501');if(sparxie?.s.eidolon>=1)punch(5);if(sparxie?.s.eidolon>=2){sparxie.distance=0;sparxie.thrill=(sparxie.thrill||0)+2;}
+      aha.acting=false;aha.instantPoints=0;const sparxie=find('1501');if(sparxie?.s.eidolon>=1)punch(5);if(sparxie?.s.eidolon>=2){sparxie.distance=0;sparxie.thrill=(sparxie.thrill||0)+2;}
       if(aeon)aeon.humorTriggered=false;
       const av=find('1513');if(av)av.soloAhaBoost=0;settleFinal();
     }
@@ -1770,7 +1842,7 @@
       if(a.id==='8007'){if(m.charge>=1){m.charge=0;const target=focusFor(a);buff(target,a.id,'memSupport',{crit:a.s.eidolon>=1?.1:0},3);target.memRatio=.28+Math.min(.2,Math.max(0,(data.characters[target.id].max_sp||0)-100)*.002);if(target!==a)target.distance=0;assist(target,a);record(a,'Мемо · Я! Помогу! → '+data.characters[target.id].name);energy(a,10);}else{const p=data.character_skills['1800701'].params[a.s.eidolon>=5?6:5];for(let n=0;n<p[1];n++)memoHit(m,.36*p[0]/.504,[randomTarget()],'Злодеи! Проблемы! · отскок',{toughness:1.25});memoHit(m,.9*p[2]/1.26,allTargets(),'Злодеи! Проблемы! · завершение',{toughness:10});memCharge(.05);energy(a,10);afterAttack(a,false,'memo');}}
       if(a.id==='8007'&&m.charge===0){futureAction(a,'memo');const e=find('1413');if(e){everGain(1);energy(e,5);}}
     }
-    function rinSP(n){const a=find('1508');if(!a||n<=0)return;a.gems=Math.min(999,(a.gems||0)+n);if(activeActor&&!activeActor._memo){const stacks=activeActor===a&&a.s.eidolon>=4&&a.buffs.some(b=>b.key==='rinCD')?2:1;buff(activeActor,a.id,'rinCD',{critDamage:params(a.id,'04')[2]*stacks},2);}}
+    function rinSP(n,provider){const a=find('1508');if(!present(a)||n<=0)return;a.gems=Math.min(999,(a.gems||0)+n);if(provider&&!provider._memo){const stacks=provider===a&&a.s.eidolon>=4&&a.buffs.some(b=>b.key==='rinCD')?2:1;buff(provider,a.id,'rinCD',{critDamage:params(a.id,'04')[2]*stacks},2);}}
     function enthusiasm(n){const a=find('1509');if(!a)return;a.enthusiasm=(a.enthusiasm||0)+n;a.enthusiasmEarned=(a.enthusiasmEarned||0)+n;if(a.enthusiasm>=10)a.kingBurst=true;}
     function cyreneTrueRatio(c){return params(c.id,'02')[0]+(c.s.eidolon>=2?.06*Math.min(4,actors.filter(a=>a.ode||a.buffs.some(b=>b.key==='cyreneOde')).length):0);}
     function sixthTrue(a,damage,target,options){const c=find('1415');if(c&&(c.ripple||c.cyreneZoneUntil>c.turn))trueHit(a,damage*cyreneTrueRatio(c),[target],'Кирена · истинный урон','true',false,c.id);const mem=find('8007');if(options.memo&&!(mem?.s.eidolon>=1))return;if(a.buffs.some(b=>b.key==='memSupport'&&b.expires>=a.turn))trueHit(a,damage*((a.memRatio||.28)+(mem?.s.eidolon>=4&&data.characters[a.id].max_sp===0?.06:0)),[target],'Поддержка Мемо · истинный урон');}
@@ -1812,25 +1884,35 @@
     function sixthAfterAttack(a,targets,kind,isUltimate,wasFollow,hasAttackTargets){finalAfterAttack(a,targets,kind,isUltimate,wasFollow,hasAttackTargets);
       if(kind==='memo'){const mem=find('8007');if(mem?.s.eidolon>=2&&mem!==a&&mem.memE2Turn!==mem.turn){mem.memE2Turn=mem.turn;energy(mem,8);}const e=find('1413');if(e){everGain(1);energy(e,5);}}
       const yao=find('1502');if(yao&&!yao.defeated&&hasAttackTargets&&banger(yao)>0){const n=(a.actionSPSpent||0)>0?2:1;for(let k=0;k<n;k++)elationHit(a,.2,[targets[pick('yao-luck',targets.length)]],'Великая удача',banger(yao),{kind:'additional',elationValue:Math.max(elation(a),elation(yao))});}
-      if(hasAttackTargets&&a.pearlNext){const p=a.pearlNext;a.pearlNext=null;elationHit(a,p.coefficient,targets,'Жемчуг · дополнительный урон',p.points,{kind:'additional'});}
+      if(hasAttackTargets&&a.pearlNext){
+        // The buff transfers a coefficient. The attacker owns the damage and the Banger stacks.
+        const {coefficient}=a.pearlNext;
+        a.pearlNext=null;
+        const live=targets.filter(i=>!boss||dummies[i].hp>0);
+        const points=aha.acting?aha.instantPoints:banger(a);
+        if(live.length){
+          if(scenario.audit)record(a,'Жемчуг · следующая атака',0,'pearl-proc',null,{punchlineUsed:points,coefficient,instant:aha.acting,targets:live});
+          elationHit(a,coefficient,live,'Жемчуг · дополнительный урон',points,{kind:'additional'});
+        }
+      }
       const ash=find('1504');
       if(ash&&!ash.defeated&&a!==ash&&hasAttackTargets&&targets.includes(ashBaitTarget(ash))){
-        energy(ash,8/stat(ash).energyRegen);
+        energy(ash,8,'fixed');
         if(ash.ashCharge>0)ashFollow(ash);
       }
       const mb=find('1507');if(mb&&!mb.defeated&&mb.rageUntil>now&&!mb.mortActing&&hasAttackTargets){for(const i of targets)mortBind(mb,i);mb.mortCharge=(mb.mortCharge||0)+1;mb.resource=mb.mortCharge;const cap=mb.s.eidolon>=2?7:9;if(mb.mortCharge>=cap&&mb.currentHP>1){queueTriggered('mortFollow',mb,()=>{if(mb.mortCharge<cap||mb.currentHP<=1)return;mb.mortCharge-=cap;if(mb.s.eidolon>=1)mb.rageUntil+=10000/70*.15;mb.mortActing=true;energy(mb,25);mortSkill(mb,true);mb.mortActing=false;},{unique:true});}}
       const rin=find('1508');if(rin&&a.id==='1015'&&kind==='skill'&&!rin.rinJoint&&(sp<=3||(a.archerActiveUses||0)>=5)){rin.rinJoint=true;beginAction(rin);rin.followups++;hit(rin,3,allTargets(),'Свободный стиль Тосаки · Рин',{followup:true,toughness:10});afterAttack(rin,false,'followup');beginAction(a);a.followups++;hit(a,3,allTargets(),'Свободный стиль Тосаки · Арчер',{followup:true,toughness:10});gainSP(4);afterAttack(a,false,'followup');}
-      const gil=find('1509'),saber=find('1014');if(gil&&saber&&['1509','1014'].includes(a.id)&&!gil.gilJoint){gil.jointCount=(gil.jointCount||0)+1;if(gil.jointCount>=8){gil.jointCount=0;gil.gilJoint=true;beginAction(gil);gil.followups++;hit(gil,4,allTargets(),'Королевский дуэт · Гильгамеш',{followup:true,toughness:10});afterAttack(gil,false,'followup');beginAction(saber);saber.followups++;hit(saber,6,allTargets(),'Королевский дуэт · Сэйбер',{followup:true,toughness:10});afterAttack(saber,false,'followup');enthusiasm(3);energy(saber,120/stat(saber).energyRegen);saber.kingUlt=true;gil.gilJoint=false;}}
+      const gil=find('1509'),saber=find('1014');if(gil&&saber&&['1509','1014'].includes(a.id)&&!gil.gilJoint){gil.jointCount=(gil.jointCount||0)+1;if(gil.jointCount>=8){gil.jointCount=0;gil.gilJoint=true;beginAction(gil);gil.followups++;hit(gil,4,allTargets(),'Королевский дуэт · Гильгамеш',{followup:true,toughness:10});afterAttack(gil,false,'followup');beginAction(saber);saber.followups++;hit(saber,6,allTargets(),'Королевский дуэт · Сэйбер',{followup:true,toughness:10});afterAttack(saber,false,'followup');enthusiasm(3);energy(saber,120,'fixed');saber.kingUlt=true;gil.gilJoint=false;}}
     }
     function sixthAction(a){finalAction(a);if(find('8007')?.s.eidolon>=4&&data.characters[a.id].max_sp===0)memCharge(.03);const gil=find('1509');if(gil&&a!==gil)enthusiasm(1);}
     function sixthAfterUlt(a){finalAfterUlt(a);
       const pearl=find('1503');
       if(pearl&&!pearl.defeated&&pearl.pearlRefundTarget===a.id){
         pearl.pearlRefundTarget=undefined;
-        energy(pearl,90/stat(pearl).energyRegen);
+        energy(pearl,90,'fixed');
         record(pearl,'Жемчуг · 90 энергии от сверхспособности Архетипа');
       }
-      a.kingUltActive=false;const gil=find('1509');if(gil){if(a!==gil){if(gil.s.eidolon>=6)gil.goldenRule=Math.min(3,(gil.goldenRule||0)+1);enthusiasm(2);energy(gil,(a.id==='1014'?360:data.characters[a.id].max_sp)*.3/stat(gil).energyRegen);buff(gil,gil.id,'kingBurden',{},3);}else enthusiasm(gil.s.eidolon>=2?7:2);}}
+      a.kingUltActive=false;const gil=find('1509');if(gil){if(a!==gil){if(gil.s.eidolon>=6)gil.goldenRule=Math.min(3,(gil.goldenRule||0)+1);enthusiasm(2);energy(gil,(a.id==='1014'?360:data.characters[a.id].max_sp)*.3,'percent');buff(gil,gil.id,'kingBurden',{},3);}else enthusiasm(gil.s.eidolon>=2?7:2);}}
     function sixthStartTurn(a){finalStartTurn(a);if(a.id==='1413'){a.buffs=a.buffs.filter(b=>b.key!=='everReturn');if(a.darkCharges===0)a.darkActive=false;}if(a.id==='1508')a.rinJoint=false;const p=find('1503');if(p&&a!==p)addBanger(p,5);a.bangers=(a.bangers||[]).filter(b=>b.expires>=a.turn);}
     function sixthRegular(a){const id=a.id;if(!['1413','8007','1501','1502','1503','8009','1504','1507','1508','1509'].includes(id))return false;const all=allTargets(),adj=all.slice(1,3),target=focusFor(a);let use=a.s.policy!=='basic'&&sp>0;
       if(id==='8007')use=use&&(a.s.policy==='skill'||!memo(id).active);
@@ -1845,20 +1927,20 @@
       if(id==='1508'&&(a.rinShadow>0||a.gems>=15)&&a.s.policy!=='basic')use=true;
       a.actionKind=use?'skill':'basic';
       if(id==='1413')everAbility(a);
-      if(id==='1507'&&use){if(G)G.beforeSkill(a);mortSkill(a);if(G)G.afterSkill(a);return true;}
-      if(id==='1501'&&use){a.actionKind='basic';let n=0;while(n<20&&(sp>0||a.thrill>0)){if(a.thrill>0){a.thrill--;if(a.s.eidolon>=2){const stacks=Math.min(4,(a.buffs.find(b=>b.key==='sparxieE2')?.values.critDamage||0)*10+1);buff(a,id,'sparxieE2',{critDamage:stacks*.1},2);}spendSP('thrill');}else spendSP();n++;if(chanceOf('sparxie-refund',(scenario.sparxieRefundPercent??20)/100)){punch(2);gainSP(2);}else punch(1);}gainSP();energy(a,40);hit(a,1+.2*n,[0],'Искра · стрим '+n+' интеракций',{toughness:10});if(adj.length)hit(a,.5+.1*n,adj,'Искра · стрим, соседние цели',{toughness:5});if(banger(a)>0){elationHit(a,.4,[0],'Искра · хит стрима');if(adj.length)elationHit(a,.2,adj,'Искра · хит соседних');for(let k=0;k<n;k++)elationHit(a,.2,[pick('sparxie-elation-bounce',Math.min(3,all.length))],'Искра · хит интеракции');}afterAttack(a,false,'basic');if(G)G.afterBasic(a);return true;}
+      if(id==='1507'&&use){if(G)G.beforeSkill(a);mortSkill(a);if(G)finishSkill(a);return true;}
+      if(id==='1501'&&use){a.actionKind='basic';let n=0;while(n<20&&(sp>0||a.thrill>0)){if(a.thrill>0){if(a.s.eidolon>=2){const stacks=Math.min(4,(a.buffs.find(b=>b.key==='sparxieE2')?.values.critDamage||0)*10+1);buff(a,id,'sparxieE2',{critDamage:stacks*.1},2);}spendSP('thrill');}else spendSP();n++;if(chanceOf('sparxie-refund',(scenario.sparxieRefundPercent??20)/100)){punch(2);gainSP(2,'refund',a);}else punch(1);}gainSP(1,'basic',a);energy(a,40);hit(a,1+.2*n,[0],'Искра · стрим '+n+' интеракций',{toughness:10});if(adj.length)hit(a,.5+.1*n,adj,'Искра · стрим, соседние цели',{toughness:5});if(banger(a)>0){elationHit(a,.4,[0],'Искра · хит стрима');if(adj.length)elationHit(a,.2,adj,'Искра · хит соседних');for(let k=0;k<n;k++)elationHit(a,.2,[pick('sparxie-elation-bounce',Math.min(3,all.length))],'Искра · хит интеракции');}afterAttack(a,false,'basic');if(G)G.afterBasic(a);return true;}
       if(use){if(G)G.beforeSkill(a);
         const rinShadow=id==='1508'?(a.rinShadow||0):0,rinEnhanced=id==='1508'&&(rinShadow>0||(a.gems||0)>=15||sp>=7);if(id!=='1508'||!rinEnhanced)spendSP();else if(!rinShadow)while(sp>2){spendSP();a.gems=Math.min(999,a.gems+2);}energy(a,30);
         if(id==='1413'){loseHP(a,a.currentHP*.1);const m=spawnMemory(id);heal(m.unit,memoStat(m).hp*.5,a);a.everSkillUntil=a.turn+2;everGain(2+(a.darkActive?12:0));record(a,'Так гаснет день · Мемория '+a.resource);}
         if(id==='8007'){const had=memo(id).active,m=spawnMemory(id);if(had){const p=params(id,'02');heal(m.unit,memoStat(m).hp*p[0],a);memCharge(p[1]);}record(a,'Я выбираю тебя!');}
         if(id==='1502'){a.yaoZoneUntil=a.turn+3;punch(3);record(a,'Свет десяти граней · зона');}
         if(id==='1503'){const p=params(id,'02');addBanger(a,p[0]);pearlHeal(a,p[1],p[2]);record(a,'Жемчуг · лечение');}
-        if(id==='8009'){const p=params(id,'02');if(a.s.eidolon>=1)a.tbE1=Math.min(3,(a.tbE1||0)+1);addBanger(a,p[1]+(a.tbNextBanger?2:0));a.tbNextBanger=false;hit(a,p[0],all,'Первопроходец · Пусть бушует буря',{toughness:10});if(banger(a)>0)elationHit(a,params(id,'04')[2],allTargets(),'Первопроходец · хит навыка',Math.max(...actors.map(banger)));energy(a,10/stat(a).energyRegen);punch(3);afterAttack(a);}
+        if(id==='8009'){const p=params(id,'02');if(a.s.eidolon>=1)a.tbE1=Math.min(3,(a.tbE1||0)+1);addBanger(a,p[1]+(a.tbNextBanger?2:0));a.tbNextBanger=false;hit(a,p[0],all,'Первопроходец · Пусть бушует буря',{toughness:10});if(banger(a)>0)elationHit(a,params(id,'04')[2],allTargets(),'Первопроходец · хит навыка',Math.max(...actors.map(banger)));energy(a,10,'fixed');punch(3);afterAttack(a);}
         if(id==='1504'){
           const primary=enemyFor(a),alreadyBait=ashBaitTarget(a)===primary,p=params(id,'02');
           ashGluttony(a,1);a.ashBait=primary;
           hit(a,p[0]+(alreadyBait?p[1]:0),[primary],'Эшвейл · Приманка',{toughness:20});
-          if(alreadyBait)gainSP();
+          if(alreadyBait)gainSP(1,'refund',a);
           afterAttack(a);
         }
         if(id==='1508'){
@@ -1889,12 +1971,18 @@
           }
           coup(a,rinSkill);rinSkill();
         }
-        if(id==='1509'){const p=params(id,'02');buff(a,id,'kingAcknowledgement',{},p[5]);if(a.s.eidolon>=1)energy(a,40/stat(a).energyRegen);hit(a,p[0]+(a.s.eidolon>=2?1:0),[0],'Гильгамеш · Сокровища короля',{toughness:20});if(adj.length)hit(a,p[1]+(a.s.eidolon>=2?.5:0),adj,'Гильгамеш · соседние сокровища',{toughness:10});a.enthusiasm=0;afterAttack(a);}
-        if(G)G.afterSkill(a);
-      }else{const enhancedMem=id==='8007'&&a.epic>0&&memo(id).active,pearl=id==='1503'&&a.pearlLearn>0;if(!enhancedMem)gainSP();energy(a,id==='1502'?30:20);
+        if(id==='1509'){const p=params(id,'02');buff(a,id,'kingAcknowledgement',{},p[5]);if(a.s.eidolon>=1)energy(a,40,'fixed');hit(a,p[0]+(a.s.eidolon>=2?1:0),[0],'Гильгамеш · Сокровища короля',{toughness:20});if(adj.length)hit(a,p[1]+(a.s.eidolon>=2?.5:0),adj,'Гильгамеш · соседние сокровища',{toughness:10});a.enthusiasm=0;afterAttack(a);}
+        if(G)finishSkill(a);
+      }else{const enhancedMem=id==='8007'&&a.epic>0&&memo(id).active,pearl=id==='1503'&&a.pearlLearn>0;if(!enhancedMem)gainSP(1,'basic',a);energy(a,id==='1502'?30:20);
         if(enhancedMem){a.epic--;const m=memo(id);startMemoryAttack(m);hit(a,1.2,all,'Первопроходец · совместная базовая',{toughness:5});afterAttack(a,false,'basic');beginJointMemoryHalf(m);memoHit(m,1.2,all,'совместная базовая',{toughness:5});memCharge(.1);afterAttack(a,false,'memo');}
-        else if(pearl){if(a.s.eidolon>=2){punch(2);addBanger(a,2);}a.pearlLearn--;hit(a,0,all,'Жемчуг · усиленная базовая',{baseDamage:stat(a).def,toughness:10});pearlHeal(a,.08,160);if(a.pearlModel&&data.characters[a.pearlModel].path==='Elation'){if(banger(a)>0)elationHit(a,.15,all,'Жемчуг · хит базовой');elationHit(a,.6,all,'Глубокое обучение',banger(find(a.pearlModel)),{elationValue:elation(find(a.pearlModel)),statsActor:find(a.pearlModel)});if(a.s.eidolon>=6)elationHit(a,2.4,all,'Жемчуг E6 · Радость образца',banger(find(a.pearlModel)),{elationValue:elation(find(a.pearlModel)),statsActor:find(a.pearlModel)});}afterAttack(a,false,'basic');}
-        else {const hp=id==='1413'||id==='1507',def=id==='1503',co=params(id,'01')[0]||1;hit(a,hp||def?0:co,[0],'Базовая атака',{baseDamage:hp?stat(a).hp*(id==='1507'&&a.rageUntil>now?1:id==='1413'?co:.5):def?stat(a).def*.9:undefined,toughness:10});if(id==='1502'){if(adj.length)hit(a,.3,adj,'Яо Гуан · соседние цели',{toughness:5});punch(3);}if(id==='8009'){energy(a,10/stat(a).energyRegen);punch(3);}afterAttack(a,false,'basic');}
+        else if(pearl){if(a.s.eidolon>=2){punch(2);addBanger(a,2);}a.pearlLearn--;
+          const elationModel=a.pearlModel&&data.characters[a.pearlModel].path==='Elation';
+          const [scale,ratio,,flat,extra]=params(id,elationModel?'10':'08',5);
+          hit(a,0,all,'Жемчуг · усиленная базовая',{baseDamage:stat(a).def*scale,toughness:10});
+          pearlHeal(a,ratio,flat);
+          if(extra&&banger(a)>0)elationHit(a,extra,all,'Жемчуг · хит базовой');
+          if(elationModel){elationHit(a,params(id,'03')[1],all,'Глубокое обучение',banger(find(a.pearlModel)),{elationValue:elation(find(a.pearlModel)),statsActor:find(a.pearlModel)});if(a.s.eidolon>=6)elationHit(a,2.4,all,'Жемчуг E6 · Радость образца',banger(find(a.pearlModel)),{elationValue:elation(find(a.pearlModel)),statsActor:find(a.pearlModel)});}afterAttack(a,false,'basic');}
+        else {const hp=id==='1413'||id==='1507',def=id==='1503',co=params(id,'01')[0]||1;hit(a,hp||def?0:co,[0],'Базовая атака',{baseDamage:hp?stat(a).hp*(id==='1507'&&a.rageUntil>now?1:id==='1413'?co:.5):def?stat(a).def*.9:undefined,toughness:10});if(id==='1502'){if(adj.length)hit(a,.3,adj,'Яо Гуан · соседние цели',{toughness:5});punch(3);}if(id==='8009'){energy(a,10,'fixed');punch(3);}afterAttack(a,false,'basic');}
         if(G)G.afterBasic(a);
       }return true;
     }
@@ -1921,7 +2009,7 @@
       else if(id==='1509'){const bonus=a.buffs.some(b=>b.key==='kingBurden'&&b.expires>=a.turn)?.4:0,p=params(id,'03'),extraCritDamage=a.goldenRule||0;a.goldenRule=0;hit(a,p[0],all,'Гильгамеш · Энума Элиш',{bonus,toughness:20,extraCritDamage});for(let n=0;n<p[2];n++)hit(a,p[1]+(a.s.eidolon>=6?.8:0),[pick('gilgamesh-bounce',all.length)],'Гильгамеш · отскок Энума',{bonus,toughness:2,extraCritDamage});afterAttack(a,true);}
       else return false;return true;
     }
-    function sixthInit(){if(find('1509')?.s.eidolon>=2)enthusiasm(5);const e=find('1413');if(e){e.resource=1;energy(e,70);spawnMemory(e.id);}const ash=find('1504');if(ash){ash.ashCharge=2;ash.resource=2;ash.gluttony=0;}const mb=find('1507');if(mb)mb.energy=Math.max(mb.energy,data.characters[mb.id].max_sp*.75);const rin=find('1508');if(rin){rin.gems=20;}}
+    function sixthInit(){if(find('1509')?.s.eidolon>=2)enthusiasm(5);const e=find('1413');if(e){e.resource=1;energy(e,70);spawnMemory(e.id);}const ash=find('1504');if(ash){ash.ashCharge=2;ash.resource=2;ash.gluttony=0;}const mb=find('1507');if(mb)energyFloor(mb,data.characters[mb.id].max_sp*.75);}
     function fifthSkill(a){const id=a.id,p=params(id,'02'),target=focusFor(a),all=allTargets(),adj=all.slice(1,3);a.actionKind='skill';if(G)G.beforeSkill(a);energy(a,id==='1402'?20:30);
       if(id==='1402'){const had=memo(id).active,m=spawnMemory(id);heal(m.unit,memoStat(m).hp*.5,a);if(!had)a.distance=0;record(a,'Аглая · призыв/лечение Швеи');}
       else if(id==='1407'){const enhanced=memo(id).active;if(copying!==a)for(const ally of livingAllies())if(ally!==memo(id).unit)loseHP(ally,ally.currentHP*(enhanced?.4:.3));if(enhanced){startMemoryAttack(memo(id));if(a.castE2Ready&&!copying){a.castE2Ready=false;a.resource=Math.min(34000,a.resource+10200);record(a,'Кастория E2 · Новое цветение');}hit(a,0,all,'Костяной коготь · Кастория',{baseDamage:stat(a).hp*.3,toughness:10});afterAttack(a);const m=memo(id);if(m.active){beginJointMemoryHalf(m);memoHit(m,0,all,'совместная атака',{baseDamage:stat(a).hp*.5,toughness:10});afterAttack(a,false,'memo');}}else{hit(a,0,[0],'Кастория · навык',{baseDamage:stat(a).hp*p[1],toughness:20});if(adj.length)hit(a,0,adj,'Кастория · соседние цели',{baseDamage:stat(a).hp*p[2],toughness:10});afterAttack(a);}}
@@ -1932,7 +2020,7 @@
       else if(id==='1001'){cleanse(target,a);const [ratio,duration,,flat]=params(id,'02');giveShield(target,'marchShield',{amount:(stat(a).def*ratio+flat)*shieldScale(a),expires:target.turn+duration+1,skill:true,source:a.id});finalHealing(target,a);targetedRelics(a,target);assist(target,a);phainonTarget(target,a,true);record(a,'Март 7 · щит → '+data.characters[target.id].name);}
       else if(id==='1008'){const [cost,damage]=params(id,'02');loseHP(a,stat(a).hp*cost);hit(a,damage,[0],'Арлан · навык без SP',{toughness:20,bonus:a.s.eidolon>=1&&a.currentHP<=stat(a).hp*.5?.1:0});afterAttack(a);}
       else if(id==='1110'){const old=stat(target).hp;const p=params(id,'02'),hp=stat(a).hp;buff(target,id,'survival',{flatHP:hp*(p[0]+(a.s.eidolon>=6?.06:0))+p[1],effectRes:a.s.eidolon>=6?.3:0},p[2]);if(a.s.eidolon>=4)buff(target,id,'lynxE4',{flatAtk:hp*.03},1);addHP(target,Math.max(0,stat(target).hp-old));heal(target,hp*p[3]+p[4],a);target.lynxHot={owner:id,expires:target.turn+3};targetedRelics(a,target);assist(target,a);record(a,'Реакция выживания → '+data.characters[target.id].name);}
-      else if(id==='1312'){a.mishaHits=Math.min(10,(a.mishaHits||3)+1);a.resource=a.mishaHits;const p=params(id,'02');if(a.mishaRefund){a.mishaRefund=false;gainSP();}hit(a,p[0],[0],'Миша · навык',{toughness:20});if(adj.length)hit(a,p[1],adj,'Миша · соседние цели',{toughness:10});afterAttack(a);}
+      else if(id==='1312'){a.mishaHits=Math.min(10,(a.mishaHits||3)+1);a.resource=a.mishaHits;const p=params(id,'02');if(a.mishaRefund){a.mishaRefund=false;gainSP(1,'refund',a);}hit(a,p[0],[0],'Миша · навык',{toughness:20});if(adj.length)hit(a,p[1],adj,'Миша · соседние цели',{toughness:10});afterAttack(a);}
     }
     function shieldScale(owner){return 1+(G?.has(owner,'103',4)?.2:0)+(G?.has(owner,'128')?.1:0)+(G?.has(owner,'128',4)?.12:0);}
     function trailShield(a){const p=params(a.id,'04'),amount=(stat(a).def*(p[0]+(a.s.eidolon>=2?.02:0))+p[3]+(a.s.eidolon>=2?27:0))*shieldScale(a);for(const ally of actors){giveShield(ally,'trailShield',{amount,expires:ally.turn+2,source:a.id});finalHealing(ally,a);phainonTarget(ally,a,true);}record(a,'Первопроходец · щит команды');}
@@ -1944,8 +2032,8 @@
       if(id==='1110')use=use&&(a.s.policy==='skill'||actors.some(b=>b.currentHP<stat(b).hp*.7));
       if(id==='8003')use=use&&a.s.policy==='skill';
       if(id==='8003'&&activeShields(a).length){energy(a,5);buff(a,id,'trailATK',{atk:.15},1);}
-      if(use){if(!['1407','1008'].includes(id))spendSP();coup(a,()=>fifthSkill(a));fifthSkill(a);if(G)G.afterSkill(a);return true;}
-      a.actionKind='basic';const ag=id==='1402'&&a.supremeUntil>now&&memo(id).active,fire=id==='8003'&&((a.magma||0)>=4||a.freeMagma);if(!ag)gainSP();energy(a,20);
+      if(use){spendSP(['1407','1008'].includes(id)?'free':'sp');coup(a,()=>fifthSkill(a));fifthSkill(a);if(G)finishSkill(a);return true;}
+      a.actionKind='basic';const ag=id==='1402'&&a.supremeUntil>now&&memo(id).active,fire=id==='8003'&&((a.magma||0)>=4||a.freeMagma);if(!ag)gainSP(1,'basic',a);energy(a,20);
       if(ag){const m=memo(id);startMemoryAttack(m);const p=data.character_skills['140208'].params[a.s.eidolon>=3?6:5],bonus=aglaeaJointBonus(a,stat(a).speed);dummies[0].stitch=true;hit(a,p[0],[0],'Тысячекратный поцелуй · Аглая',{toughness:10,bonus});if(dummies.length>1)hit(a,p[1],allTargets().slice(1,3),'Аглая · соседние цели',{toughness:5,bonus});hit(a,.3,[0],'Связующая нить',{kind:'additional'});energy(a,10);afterAttack(a,false,'basic');beginJointMemoryHalf(m);memoHit(m,p[2],[0],'совместная базовая',{toughness:10,bonus:aglaeaJointBonus(a,memoSpeed(memo(id)))});if(dummies.length>1)memoHit(memo(id),p[3],allTargets().slice(1,3),'соседние цели',{toughness:5,bonus:aglaeaJointBonus(a,memoSpeed(memo(id)))});memo(id).stacks=Math.min(a.s.eidolon>=4?7:6,memo(id).stacks+1);afterAttack(a,false,'memo');}
       else{const hp=['1407','1409','1110'].includes(id),co=hp?.5:fire?data.character_skills['800308'].params[a.s.eidolon>=5?6:5][0]:['1001','1008','1312','8001','8003'].includes(id)?params(id,'01')[0]:1;hit(a,hp?0:co,[0],'Базовая атака',{baseDamage:hp?stat(a).hp*(id==='1110'?params(id,'01')[0]:.5):undefined,toughness:fire?20:10});if(id==='8003'&&a.s.eidolon>=1)hit(a,0,[0],'Первопроходец E1 · огненный урон',{kind:'additional',baseDamage:stat(a).def*(fire?.5:.25),toughness:0});if(fire){if(a.s.eidolon>=6)a.trailDefense=Math.min(3,(a.trailDefense||0)+1);if(!a.freeMagma)a.magma-=4;a.freeMagma=false;if(dummies.length>1)hit(a,data.character_skills['800308'].params[a.s.eidolon>=5?6:5][1],allTargets().slice(1,3),'Первопроходец · усиленная соседняя атака',{toughness:10});heal(a,stat(a).hp*.05);}else if(id==='8003')a.magma=Math.min(8,(a.magma||0)+1);if(id==='1402'&&memo(id).active){dummies[0].stitch=true;hit(a,.3,[0],'Связующая нить',{kind:'additional'});energy(a,10);}afterAttack(a,false,'basic');}
       if(id==='8003')trailShield(a);if(id==='1409'&&a.rainUntil>a.turn)icaTurn();if(G)G.afterBasic(a);return true;
@@ -1963,7 +2051,7 @@
       else if(id==='1312'){const p=params(id,'03'),count=(a.mishaHits||3)+(a.s.eidolon>=1?Math.min(5,all.length):0);if(a.s.eidolon>=6){a.mishaRefund=true;buff(a,id,'mishaE6',{damage:.3},1);}buff(a,id,'mishaEHR',{effectHit:.6},1);for(let n=0;n<count;n++){const i=n?pick('misha-bounce',all.length):0;if(a.s.eidolon>=2&&chanceOf('misha-e2',effectChance(a,.24,i))){applyDefenseDebuff(a,i,'mishaDefUntil',3);}if(chanceOf('misha-freeze',effectChance(a,n?p[2]:1,i,'freeze'))){dummies[i].freeze={owner:id,coefficient:p[3]};debuffApplied(a,i);}hit(a,p[1]+(a.s.eidolon>=4?.06:0),[i],'Миша · удар ульты '+(n+1),{toughness:n?5:10,extraCritDamage:dummies[i].freeze?.3:0});}a.buffs=a.buffs.filter(b=>b.key!=='mishaEHR');a.mishaHits=3;a.resource=3;afterAttack(a,true);}
       else return false;return true;
     }
-    function phainonPowered(a,basic=false){a.actionKind=basic?'basic':'skill';if(basic){form.scourge=Math.min(7,form.scourge+2+(a.s.eidolon>=4?4:0));const p=data.character_skills['140808'].params[a.s.eidolon>=3?6:5];hit(a,p[0],[0],'Каослана · усиленная базовая',{toughness:30});if(dummies.length>1)hit(a,p[1],allTargets().slice(1,3),'Каослана · соседние цели',{toughness:20});}else{const n=Math.min(4,form.scourge);if(!copying)form.scourge-=n;if(G)G.beforeSkill(a);const p=params(a.id,'11');let meteorDamage=0;for(let k=0;k<n*4;k++)meteorDamage+=hit(a,p[1],[randomTarget()],'Каослана · метеор',{toughness:2.5});if(n===4){const finish=hit(a,p[0]/dummies.length,allTargets(),'Каослана · завершение навыка',{toughness:20});if(!copying&&a.s.eidolon>=2){form.extra=true;form.distance=0;record(a,'Фаенон E2 · дополнительный ход');}if(a.s.eidolon>=6)trueHit(a,(finish+meteorDamage)*.36,[0],'Фаенон E6 · истинный урон');}}afterAttack(a,false,a.actionKind);if(G){if(basic)G.afterBasic(a);else G.afterSkill(a);}}
+    function phainonPowered(a,basic=false){a.actionKind=basic?'basic':'skill';if(basic){form.scourge=Math.min(7,form.scourge+2+(a.s.eidolon>=4?4:0));const p=data.character_skills['140808'].params[a.s.eidolon>=3?6:5];hit(a,p[0],[0],'Каослана · усиленная базовая',{toughness:30});if(dummies.length>1)hit(a,p[1],allTargets().slice(1,3),'Каослана · соседние цели',{toughness:20});}else{const n=Math.min(4,form.scourge);if(!copying)form.scourge-=n;if(G)G.beforeSkill(a);const p=params(a.id,'11');let meteorDamage=0;for(let k=0;k<n*4;k++)meteorDamage+=hit(a,p[1],[randomTarget()],'Каослана · метеор',{toughness:2.5});if(n===4){const finish=hit(a,p[0]/dummies.length,allTargets(),'Каослана · завершение навыка',{toughness:20});if(!copying&&a.s.eidolon>=2){form.extra=true;form.distance=0;record(a,'Фаенон E2 · дополнительный ход');}if(a.s.eidolon>=6)trueHit(a,(finish+meteorDamage)*.36,[0],'Фаенон E6 · истинный урон');}}afterAttack(a,false,a.actionKind);if(G){if(basic)G.afterBasic(a);else finishSkill(a);}}
     function phainonTurn(){const a=find('1408');beginAction(a);form.actions++;if(form.extra)form.extra=false;else form.turns++;form.distance=10000/7;record(a,'Каослана · действие '+form.turns+'/8');if(a.ode==='phainon')loseHP(a,a.currentHP*.15);if(form.turns===8){a.actionKind='ultimate';hit(a,9.6/dummies.length,allTargets(),'Каослана · последний удар',{toughness:20});afterAttack(a,true);if(a.ode==='phainon'){form.turns=0;form.scourge=4;record(a,'Вечное горение · новые 8 действий');runUlts();return;}form.active=false;a.phainonAtkStacks=Math.min(2,(a.phainonAtkStacks||0)+1);a.resource=Math.min(a.s.eidolon>=6?Infinity:15,a.resource+3);a.currentHP=Math.min(a.currentHP,stat(a).hp);for(const b of actors)buff(b,'1408','phainonEnd',{speedPct:.15},1);record(a,'Каослана · союзники возвращаются');}else{const basic=form.scourge<4;if(!basic)coup(a,()=>phainonPowered(a),true);phainonPowered(a,basic);heal(a,stat(a).hp*.2);}runUlts();}
     function dragonShield(owner,ratio,flat,only=null){const atk=stat(owner).atk,scale=shieldScale(owner),value=(atk*ratio+flat)*scale,cap=(atk*.2+400)*3*scale;for(const a of only?[only]:actors){const before=a.dragonShield?.expires>=a.turn?a.dragonShield.amount:0;giveShield(a,'dragonShield',{amount:Math.min(cap,before+value),expires:a.turn+3,source:owner.id});finalHealing(a,owner);assist(a,owner);}record(owner,'Щит Души дракона · '+value.toFixed(2));}
     function dragonTurn(){const a=find('1414');if(!a||!dragon.active)return;dragon.acting=true;dragon.distance=10000;beginAction(a);record(a,'Душа дракона · ход, усилений '+dragon.enhanced);const p=params(a.id,'04'),shieldScale=dragon.enhanced>0&&a.s.eidolon>=2?2:1;dragonShield(a,p[0]*shieldScale,p[1]*shieldScale);const lowest=[...actors].sort((a,b)=>(a.dragonShield?.amount||0)+(a.avenShield?.amount||0)-(b.dragonShield?.amount||0)-(b.avenShield?.amount||0))[0];dragonShield(a,.05*shieldScale,100*shieldScale,lowest);if(dragon.enhanced>0){dragon.enhanced--;a.followups++;const bond=find(a.bondmate)||a;hit(a,.8,allTargets(),'Душа дракона · бонус-атака',{followup:true,toughness:20});hit(a,0,allTargets(),'Душа дракона · урон Соратника',{kind:'additional',element:data.characters[bond.id].element,baseDamage:stat(bond).atk*.8*shieldScale,toughness:0});hit(a,0,[0],'Душа дракона · Пик совершенства',{kind:'additional',element:data.characters[bond.id].element,baseDamage:stat(bond).atk*.4,toughness:0});if(a.odeEarth>0){a.odeEarth--;const shield=(bond.dragonShield?.amount||0)+(bond.avenShield?.amount||0)+(bond.shield?.amount||0);hit(a,0,allTargets(),'Ода земле · урон щита',{kind:'additional',element:data.characters[bond.id].element,baseDamage:shield*.8,toughness:0});}afterAttack(a,false,'followup');}dragon.acting=false;}
@@ -1974,12 +2062,12 @@
       marchGain(actor);afterAttack(actor,false,'followup');
     }
     function marchGain(actor,n=1){const before=actor.marchCharge||0;actor.marchCharge=Math.min(10,before+n);actor.resource=actor.marchCharge;if(before<7&&actor.marchCharge>=7){energy(actor,5);actor.distance=0;record(actor,'Март 7 · продвижение 100%');}}
-    function mydeiState(){const a=find('1404');if(!a||a.defeated||copying===a||a.mydeiActing)return;if(!a.vendetta&&(a.mydeiCharge||0)>=100){queueTriggered('mydeiTransform',a,()=>{if(a.vendetta||(a.mydeiCharge||0)<100)return;beginAction(a);a.mydeiCharge-=100;a.vendettaHP=stat(a).hp*.5;a.vendetta=true;addHP(a,a.vendettaHP);heal(a,stat(a).hp*.25);a.distance=0;record(a,'Кровная месть · продвижение 100%');mydeiState();},{unique:true});}a.resource=a.mydeiCharge||0;if(a.vendetta&&a.mydeiCharge>=(a.s.eidolon>=6?100:150)){queueTriggered('mydeiGodslayer',a,()=>{if(!a.vendetta||a.mydeiCharge<(a.s.eidolon>=6?100:150))return;a.mydeiActing=true;beginAction(a);a.actionKind='skill';record(a,'Мидей · дополнительное действие');coup(a,()=>batchSkill(a,true));batchSkill(a,true);if(G)G.afterSkill(a);a.mydeiActing=false;},{unique:true});}}
+    function mydeiState(){const a=find('1404');if(!a||a.defeated||copying===a||a.mydeiActing)return;if(!a.vendetta&&(a.mydeiCharge||0)>=100){queueTriggered('mydeiTransform',a,()=>{if(a.vendetta||(a.mydeiCharge||0)<100)return;beginAction(a);a.mydeiCharge-=100;a.vendettaHP=stat(a).hp*.5;a.vendetta=true;addHP(a,a.vendettaHP);heal(a,stat(a).hp*.25);a.distance=0;record(a,'Кровная месть · продвижение 100%');mydeiState();},{unique:true});}a.resource=a.mydeiCharge||0;if(a.vendetta&&a.mydeiCharge>=(a.s.eidolon>=6?100:150)){queueTriggered('mydeiGodslayer',a,()=>{if(!a.vendetta||a.mydeiCharge<(a.s.eidolon>=6?100:150))return;a.mydeiActing=true;beginAction(a);a.actionKind='skill';record(a,'Мидей · дополнительное действие');coup(a,()=>batchSkill(a,true));batchSkill(a,true);if(G)finishSkill(a);a.mydeiActing=false;},{unique:true});}}
     function batchSkill(actor,god=false,opening=false){const id=actor.id,target=focusFor(actor),adj=allTargets().slice(1,3);actor.actionKind='skill';if(G)G.beforeSkill(actor);if(!opening)energy(actor,god?10:30);
-      if(id==='1014'){buff(actor,id,'saberSkill',{critDamage:.5},2);const n=actor.resonance||0,full=n>0&&actor.energy+(copying===actor?30*stat(actor).energyRegen:0)+n*8>=360,p=params(id,'02'),extra=full?n*p[3]:0,bonus=full&&actor.s.eidolon>=2?n*.07:0;hit(actor,p[0]+extra,[0],'Сэйбер · навык',{toughness:20,bonus});if(adj.length)hit(actor,p[1]+extra,adj,'Сэйбер · соседние цели',{toughness:10,bonus});if(full){energy(actor,n*8/stat(actor).energyRegen);actor.resonance=0;actor.resource=0;if(actor.manaBurst&&!copying){actor.manaBurst=false;gainSP();actor.distance=0;record(actor,'Вспышка маны · продвижение 100%');}}else resonance(actor,3);if(actor.s.eidolon>=1&&!copying)resonance(actor,1);afterAttack(actor);}
+      if(id==='1014'){buff(actor,id,'saberSkill',{critDamage:.5},2);const n=actor.resonance||0,full=n>0&&actor.energy+(copying===actor?30*stat(actor).energyRegen:0)+n*8>=360,p=params(id,'02'),extra=full?n*p[3]:0,bonus=full&&actor.s.eidolon>=2?n*.07:0;hit(actor,p[0]+extra,[0],'Сэйбер · навык',{toughness:20,bonus});if(adj.length)hit(actor,p[1]+extra,adj,'Сэйбер · соседние цели',{toughness:10,bonus});if(full){energy(actor,n*8,'fixed');actor.resonance=0;actor.resource=0;if(actor.manaBurst&&!copying){actor.manaBurst=false;gainSP(1,'refund',actor);actor.distance=0;record(actor,'Вспышка маны · продвижение 100%');}}else resonance(actor,3);if(actor.s.eidolon>=1&&!copying)resonance(actor,1);afterAttack(actor);}
       else if(id==='1015'){hit(actor,params(id,'02')[0],[0],'Арчер · навык '+((actor.circuit||0)+1),{toughness:20,bonus:Math.min(actor.s.eidolon>=6?3:2,actor.circuit||0)});if(!copying)actor.circuit=(actor.circuit||0)+1;afterAttack(actor);}
       else if(id==='1404'){if(god){if(!copying)actor.mydeiCharge-=actor.s.eidolon>=6?100:150;}else loseHP(actor,actor.currentHP*(actor.vendetta?.35:.5));const hp=stat(actor).hp,p=god?params(id,'11'):actor.vendetta?params(id,'09'):params(id,'02');hit(actor,0,god&&actor.s.eidolon>=1?allTargets():[0],god?'Убить бога, чтобы стать богом':actor.vendetta?'Убить царя, чтобы стать царём':'Мидей · навык',{baseDamage:hp*(p[0]+(god&&actor.s.eidolon>=1?.3:0)),toughness:god?30:20});if(adj.length&&!(god&&actor.s.eidolon>=1))hit(actor,0,adj,'Мидей · соседние цели',{baseDamage:hp*p[1],toughness:god?20:10});actor.resource=actor.mydeiCharge||0;afterAttack(actor);}
-      else if(id==='1412'){if(actor.merit!==target.id){actor.cCharge=0;actor.merit=target.id;}actor.meritOwnAtk=stat(actor,true).atk;cCharge(actor,1);for(const a of new Set([actor,target]))buff(a,id,'cerydraSpeed',{speed:20},3);if(actor.s.eidolon>=1)energy(target,2);targetedRelics(actor,target);assist(target,actor);record(actor,'Боевые заслуги → '+data.characters[target.id].name);}
+      else if(id==='1412'){if(actor.merit!==target.id){actor.cCharge=0;actor.merit=target.id;}actor.meritOwnAtk=stat(actor,true).atk;cCharge(actor,1);for(const a of new Set([actor,target]))buff(a,id,'cerydraSpeed',{speed:20},3);if(actor.s.eidolon>=1)energy(target,2,'ally-fixed',actor);targetedRelics(actor,target);assist(target,actor);record(actor,'Боевые заслуги → '+data.characters[target.id].name);}
       else if(id==='1414'){actor.bondOwnAtk=stat(actor,true).atk;actor.bondmate=target.id;dragon.active=true;actor.dragonActive=true;targetedRelics(actor,target);dragonShield(actor,params(id,'02')[0],params(id,'02')[1]);record(actor,'Соратник → '+data.characters[target.id].name);}
       else if(id==='1207'){actor.bow=2;actor.bowCrit=false;actor.bowAcquiredTurn=actor.turn;for(const a of actors)assist(a,actor);record(actor,'Ревущая тетива · 2 уровня');}
       else if(id==='1215'){actor.burden=0;actor.burdenHits=0;actor.burdenRefunds=0;if(actor.s.eidolon>=2)buff(actor,id,'hanyaE2',{speedPct:.2},1);hit(actor,params(id,'02')[0],[0],'Ханья · Ноша',{toughness:20});afterAttack(actor);}
@@ -1997,13 +2085,13 @@
       if(id==='1223')use=use&&actors.some(ally=>ally!==actor&&!ally.defeated&&!ally.departed);
       if(id==='1224')use=use&&actors.length>1&&!(actor.marchCharge>=7)&&(actor.s.policy==='skill'||!actor.master);
       if(id==='1201'){
-        let draws=0,autarky=false;while(use&&!actor.kong&&sp>0&&draws<20){beginAction(actor);actor.actionKind='skill';spendSP();if(G)G.beforeSkill(actor);if(!actor.qFirst){actor.qFirst=true;gainSP();}drawTile(actor,2);if(actor.s.eidolon>=4&&!autarky&&chanceOf('qingque-autarky',.24))autarky=true;draws++;cerydraAction(actor);yukongAction(actor);if(G)G.afterSkill(actor);record(actor,'Цинцюэ · добор '+actor.tiles.join(''));}actor.qDraws=Math.min(4,draws);
+        let draws=0,autarky=false;while(use&&!actor.kong&&sp>0&&draws<20){beginAction(actor);actor.actionKind='skill';spendSP();if(G)G.beforeSkill(actor);if(!actor.qFirst){actor.qFirst=true;gainSP(1,'refund',actor);}drawTile(actor,2);if(actor.s.eidolon>=4&&!autarky&&chanceOf('qingque-autarky',.24))autarky=true;draws++;cerydraAction(actor);yukongAction(actor);if(G)finishSkill(actor);record(actor,'Цинцюэ · добор '+actor.tiles.join(''));}actor.qDraws=Math.min(4,draws);
         if(draws)beginAction(actor);actor.actionKind='basic';const enhanced=actor.kong,[main,side]=enhanced?data.character_skills['120108'].params[actor.s.eidolon>=5?6:5]:params(id,'01'),bonus=actor.qDraws*(.38+params(id,'02')[1]-data.character_skills['120102'].params[9][1]);if(enhanced){if(actor.s.eidolon>=6)gainSP();energy(actor,20);hit(actor,main,[0],'Вишенка на торте!',{toughness:20,bonus});if(dummies.length>1)hit(actor,side,allTargets().slice(1,3),'Цинцюэ · соседние цели',{toughness:10,bonus});actor.tiles=[];actor.kong=false;buff(actor,id,'qingqueSpeed',{speedPct:.1},1);}else{gainSP();energy(actor,20);hit(actor,main,[0],'Базовая Цинцюэ',{toughness:10,bonus});const counts=[0,0,0];for(const t of actor.tiles||[])counts[t]++;if(actor.tiles?.length){const least=Math.min(...actor.tiles.map(t=>counts[t]));actor.tiles.splice(actor.tiles.findIndex(t=>counts[t]===least),1);}}afterAttack(actor,false,'basic');if(G)G.afterBasic(actor);if(autarky){actor.followups++;beginAction(actor);if(G)G.followupStart(actor,actors);hit(actor,main,[0],'Цинцюэ E4 · Независимость',{followup:true,group:true,toughness:enhanced?20:10,bonus});if(enhanced&&dummies.length>1)hit(actor,side,allTargets().slice(1,3),'Независимость · соседние цели',{followup:true,group:true,toughness:10,bonus});if(G)G.followupEnd(actor);afterAttack(actor,false,'followup');}return true;
       }
-      if(id==='1015'&&use){actor.circuit=0;for(let n=0;n<5&&sp>=2&&!form.active;n++){actor.archerActiveUses=n+1;if(n)beginAction(actor);spendSP();spendSP();coup(actor,()=>batchSkill(actor));batchSkill(actor);if(actor.s.eidolon>=1&&n===2){gainSP(2);record(actor,'Арчер E1 · восстановлено 2 SP');}if(G)G.afterSkill(actor);runUlts();}actor.circuit=0;return true;}
-      if(use){if(!(id==='1404'&&actor.vendetta))spendSP();coup(actor,()=>batchSkill(actor));batchSkill(actor);if(G)G.afterSkill(actor);return true;}
+      if(id==='1015'&&use){actor.circuit=0;for(let n=0;n<5&&sp>=2&&!form.active;n++){actor.archerActiveUses=n+1;if(n)beginAction(actor);spendSP();spendSP();coup(actor,()=>batchSkill(actor));batchSkill(actor);if(actor.s.eidolon>=1&&n===2){gainSP(2,'refund',actor);record(actor,'Арчер E1 · восстановлено 2 SP');}if(G)finishSkill(actor);runUlts();}actor.circuit=0;return true;}
+      if(use){spendSP(id==='1404'&&actor.vendetta?'free':'sp');coup(actor,()=>batchSkill(actor));batchSkill(actor);if(G)finishSkill(actor);return true;}
       actor.actionKind='basic';const saber=id==='1014'&&actor.saberEnhanced,march=id==='1224'&&actor.marchCharge>=7;
-      if(!march)gainSP();energy(actor,saber||march?30:20);
+      if(!march)gainSP(1,'basic',actor);energy(actor,saber||march?30:20);
       if(id==='1014'&&actor.s.eidolon>=1)resonance(actor,1);
       if(saber){const [damage,,two,one]=data.character_skills['101408'].params[actor.s.eidolon>=3?6:5];const living=allTargets();resonance(actor,2);actor.saberEnhanced=false;actor.manaBurst=true;hit(actor,damage,living,'Отпущенный золотой скипетр',{toughness:20});if(living.length<=2)hit(actor,living.length===1?one:two,allTargets(),'Золотой скипетр · дополнительный урон',{kind:'additional'});}
       else if(march){actor.marchCharge-=7;actor.resource=actor.marchCharge;let count=3+(actor.marchUlt?2:0),chance=actor.marchUlt?.8:.6;for(let n=0;n<3&&chanceOf('march-enhanced-hits',chance);n++)count++;const [damage]=data.character_skills['122408'].params[actor.s.eidolon>=3?6:5],extraCritDamage=actor.marchUlt&&actor.s.eidolon>=6?.5:0,master=find(actor.master),support=master&&['Shaman','Warlock','Knight','Priest'].includes(data.characters[master.id].path);for(let n=0;n<count;n++){hit(actor,damage,[0],'Март 7 · усиленный удар',{toughness:5*(support?2:1),bonus:.8,extraCritDamage});if(master&&!support)hit(actor,.2,[0],'Март 7 · урон Учителя',{kind:'additional',element:data.characters[master.id].element,bonus:.8});}actor.marchUlt=false;if(master)buff(master,id,'marchGift',{critDamage:.6,breakEffect:.36},2);record(actor,'Март 7 · '+count+' усиленных ударов');}
@@ -2011,7 +2099,7 @@
       afterAttack(actor,false,'basic');if(G)G.afterBasic(actor);return true;
     }
     function batchUlt(actor){const id=actor.id,all=allTargets();
-      if(id==='1014'){const [damage,bounce,count]=params(id,'03'),s=stat(actor),bonus=actor.s.eidolon>=1?.6:0;if(actor.s.eidolon>=6){s.resPen+=.2;if((actor.ults-1)%3===0)energy(actor,300/stat(actor).energyRegen);}hit(actor,damage,all,'Экскалибур',{toughness:20,statSnapshot:s,bonus});for(let n=0;n<count;n++)hit(actor,bounce,[randomTarget()],'Экскалибур · отскок',{toughness:4,statSnapshot:s,bonus});actor.saberEnhanced=true;afterAttack(actor,true);}
+      if(id==='1014'){const [damage,bounce,count]=params(id,'03'),s=stat(actor),bonus=actor.s.eidolon>=1?.6:0;if(actor.s.eidolon>=6){s.resPen+=.2;if((actor.ults-1)%3===0)energy(actor,300,'fixed');}hit(actor,damage,all,'Экскалибур',{toughness:20,statSnapshot:s,bonus});for(let n=0;n<count;n++)hit(actor,bounce,[randomTarget()],'Экскалибур · отскок',{toughness:4,statSnapshot:s,bonus});actor.saberEnhanced=true;afterAttack(actor,true);}
       else if(id==='1015'){actor.archerCharge=Math.min(4,(actor.archerCharge||0)+2);actor.resource=actor.archerCharge;if(actor.s.eidolon>=2){dummies[0].archerQuantumUntil=dummies[0].turn+2;debuffApplied(actor,0);}hit(actor,params(id,'03')[0],[0],'Ульта Арчера',{toughness:30,bonus:actor.s.eidolon>=4?1.5:0});afterAttack(actor,true);}
       else if(id==='1404'){heal(actor,stat(actor).hp*.2);actor.mydeiCharge=Math.min(200,(actor.mydeiCharge||0)+20);hit(actor,0,[0],'Ульта Мидея',{baseDamage:stat(actor).hp*params(id,'03')[0],toughness:20});if(all.length>1)hit(actor,0,all.slice(1,3),'Ульта Мидея · соседние цели',{baseDamage:stat(actor).hp*params(id,'03')[1],toughness:20});for(const i of all.slice(0,3))dummies[i].tauntUntil=dummies[i].turn+2;debuffApplied(actor);afterAttack(actor,true);}
       else if(id==='1412'){if(!actor.merit){actor.merit=actors[0].id;actor.meritOwnAtk=stat(actor,true).atk;}cCharge(actor,2);actor.cExtra=0;hit(actor,params(id,'03')[0]+(actor.s.eidolon>=4?2.4:0),all,'Ульта Керидры',{toughness:20});afterAttack(actor,true);}
@@ -2041,7 +2129,7 @@
       hit(actor,params(actor.id,'04')[2]+(actor.s.eidolon>=6?.25:0),[target],'Моцзэ · бонус-атака',{followup:true,toughness:10});
       afterAttack(actor,false,'followup');
     }
-    function implanted(actor,targets){const a=find('1321');if(!a)return;buff(actor,a.id,'implantSpeed',{speedPct:.3},2);if(data.characters[actor.id].element==='Fire'){for(const i of targets)reduceToughness(actor,i,20/efficiency(actor));energy(actor,Math.min(.5,targets.length*.1)*data.characters[actor.id].max_sp/stat(actor).energyRegen);}}
+    function implanted(actor,targets){const a=find('1321');if(!a)return;buff(actor,a.id,'implantSpeed',{speedPct:.3},2);if(data.characters[actor.id].element==='Fire'){for(const i of targets)reduceToughness(actor,i,20/efficiency(actor));energy(actor,Math.min(.5,targets.length*.1)*data.characters[actor.id].max_sp,'percent');}}
     function sampoWind(actor,targets){
       const [chance,damage,duration,maxStacks]=params(actor.id,'04');
       for(const i of targets)if(chanceOf('sampo-wind',effectChance(actor,chance,i,'wind'))){
@@ -2075,7 +2163,7 @@
       }
       const freeFireflySkill=id==='1310'&&actor.combustionUntil>now&&actor.s.eidolon>=1;
       if(freeFireflySkill&&actor.s.policy!=='basic')useSkill=true;
-      actor.actionKind=useSkill?'skill':'basic';if(useSkill){coup(actor,()=>breakRegular(actor),true);if(!freeFireflySkill)spendSP();if(G)G.beforeSkill(actor);}else if(!(id==='1315'&&actor.duelUntil>actor.turn)&&!(id==='1317'&&actor.ink>0))gainSP();
+      actor.actionKind=useSkill?'skill':'basic';if(useSkill){coup(actor,()=>breakRegular(actor),true);spendSP(freeFireflySkill?'free':'sp');if(G)G.beforeSkill(actor);}else if(!(id==='1315'&&actor.duelUntil>actor.turn)&&!(id==='1317'&&actor.ink>0))gainSP(1,'basic',actor);
       if(id==='1310'&&actor.combustionUntil>now){
         const be=Math.min(3.6,breakValue(actor));actor.fireflyEnhanced=true;actor.fireflySkill=useSkill;
         if(useSkill){
@@ -2108,7 +2196,7 @@
         if(!actor.ink&&actor.s.eidolon>=1)energy(actor,20);
         record(actor,'Цветные чернила · '+actor.ink);if(G)G.afterBasic(actor);return true;
       }else if(id==='1315'&&actor.duelUntil>actor.turn){
-        const stacks=actor.pocket||0;energy(actor,30);hit(actor,data.character_skills['131508'].params[actor.s.eidolon>=3?6:5][0],[0],'Бутхилл · усиленная базовая',{toughness:20*(1+.5*stacks)});if(maxToughness&&dummies[0].toughness===0&&actor.pocket>0){const damage=params(id,'04')[actor.pocket-1];breakDamage(actor,0,damage,'Physical','Бутхилл · повторное пробитие',160);if(actor.s.eidolon>=6){breakDamage(actor,0,damage*.4,'Physical','Бутхилл E6 · дополнительное пробитие',160);if(adj.length)breakDamage(actor,adj[0],damage*.7,'Physical','Бутхилл E6 · соседнее пробитие',160);}}
+        const stacks=actor.pocket||0;energy(actor,30);hit(actor,data.character_skills['131508'].params[actor.s.eidolon>=3?6:5][0],[0],'Бутхилл · усиленная базовая',{toughness:20*(1+.5*stacks)});if(dummies[0].maxToughness&&dummies[0].toughness===0&&actor.pocket>0){const damage=params(id,'04')[actor.pocket-1];breakDamage(actor,0,damage,'Physical','Бутхилл · повторное пробитие',160);if(actor.s.eidolon>=6){breakDamage(actor,0,damage*.4,'Physical','Бутхилл E6 · дополнительное пробитие',160);if(adj.length)breakDamage(actor,adj[0],damage*.7,'Physical','Бутхилл E6 · соседнее пробитие',160);}}
       }else if(id==='1111'&&!useSkill&&actor.will>=2){
         actor.will-=2;energy(actor,20);
         const [direct,uppercut]=data.character_skills['111108'].params[actor.s.eidolon>=5?6:5];
@@ -2124,14 +2212,14 @@
       }else if(id==='1301'&&!useSkill&&actor.gallagherEnhanced){energy(actor,20);hit(actor,data.character_skills['130108'].params[actor.s.eidolon>=3?6:5][0],[0],'Галлахер · Нектарный блиц',{toughness:30});debuffApplied(actor);
       }else if(useSkill){
         if(id!=='1310')energy(actor,30);
-        if(id==='1310'){const [damage,cost,restore]=params(id,'02');loseHP(actor,stat(actor).hp*cost);energy(actor,240*restore/stat(actor).energyRegen);hit(actor,damage,[0],'Светлячок · навык',{toughness:20});actor.distance=Math.max(0,actor.distance-2500);}
+        if(id==='1310'){const [damage,cost,restore]=params(id,'02');loseHP(actor,stat(actor).hp*cost);energy(actor,240*restore,'percent');hit(actor,damage,[0],'Светлячок · навык',{toughness:20});actor.distance=Math.max(0,actor.distance-2500);}
         if(id==='1317')hit(actor,params(id,'02')[0],all,'Раппа · навык',{toughness:10});
         if(id==='1321'){actor.dahliaUntil=actor.turn+3;hit(actor,params(id,'02')[0],all.slice(0,3),'Георгина · зона',{toughness:10});}
-        if(id==='8005'){if(actor.s.eidolon>=1&&!actor.hmcRefund){actor.hmcRefund=true;gainSP();record(actor,'Первопроходец E1 · восстановлено 1 SP');}const p=params(id,'02');for(let n=0;n<5+(actor.s.eidolon>=6?2:0);n++)hit(actor,p[0],[n?randomTarget():0],'Первопроходец · попадание '+(n+1),{toughness:n?5:10});}
+        if(id==='8005'){if(actor.s.eidolon>=1&&!actor.hmcRefund){actor.hmcRefund=true;gainSP(1,'refund',actor);record(actor,'Первопроходец E1 · восстановлено 1 SP');}const p=params(id,'02');for(let n=0;n<5+(actor.s.eidolon>=6?2:0);n++)hit(actor,p[0],[n?randomTarget():0],'Первопроходец · попадание '+(n+1),{toughness:n?5:10});}
         if(id==='1301'){const patient=[...actors].sort((a,b)=>a.currentHP/stat(a).hp-b.currentHP/stat(b).hp)[0];targetedRelics(actor,patient);heal(patient,params(id,'02')[0],actor);if(actor.s.eidolon>=2)buff(patient,id,'gallagherE2',{effectRes:.3},2);assist(patient,actor);}
         if(id==='1214'){const p=params(id,'02');hit(actor,p[0],[0],'Сюэи · навык',{toughness:20});if(adj.length)hit(actor,p[1],adj,'Сюэи · соседние цели',{toughness:10});}
         if(id==='1111'){const [damage,chance,,bleed,duration]=params(id,'02');dispelEnemy(actor,0);hit(actor,damage,[0],'Лука · навык',{toughness:20});if(chanceOf('luka-bleed',effectChance(actor,chance,0,'bleed'))){setDot(dummies[0],'lukaBleed',{owner:id,coefficient:bleed,expires:dummies[0].turn+duration});debuffApplied(actor);}lukaGain(actor,actor.s.eidolon>=2?2:1);}
-        if(id==='1206'){const [damage,sword,chance]=params(id,'02'),alreadyBroken=maxToughness&&dummies[0].toughness===0;hit(actor,damage,[0],'Сушан · навык',{toughness:20});if(alreadyBroken&&actor.s.eidolon>=1)gainSP();const broken=maxToughness&&dummies[0].toughness===0;if(broken||chanceOf('march-sword',chance)){hit(actor,sword,[0],'Стойка меча',{kind:'additional',bonus:Math.min(10,actor.swordStacks||0)*.025});actor.swordStacks=Math.min(10,(actor.swordStacks||0)+1);}if(actor.sushangUntil>=actor.turn)for(let n=0;n<2;n++)if(broken||chanceOf('march-sword-enhanced',chance)){hit(actor,sword*params(id,'03')[2],[0],'Стойка меча · дополнительная',{kind:'additional',bonus:Math.min(10,actor.swordStacks||0)*.025});actor.swordStacks=Math.min(10,(actor.swordStacks||0)+1);}}
+        if(id==='1206'){const [damage,sword,chance]=params(id,'02'),alreadyBroken=dummies[0].maxToughness&&dummies[0].toughness===0;hit(actor,damage,[0],'Сушан · навык',{toughness:20});if(alreadyBroken&&actor.s.eidolon>=1)gainSP(1,'refund',actor);const broken=dummies[0].maxToughness&&dummies[0].toughness===0;if(broken||chanceOf('march-sword',chance)){hit(actor,sword,[0],'Стойка меча',{kind:'additional',bonus:Math.min(10,actor.swordStacks||0)*.025});actor.swordStacks=Math.min(10,(actor.swordStacks||0)+1);}if(actor.sushangUntil>=actor.turn)for(let n=0;n<2;n++)if(broken||chanceOf('march-sword-enhanced',chance)){hit(actor,sword*params(id,'03')[2],[0],'Стойка меча · дополнительная',{kind:'additional',bonus:Math.min(10,actor.swordStacks||0)*.025});actor.swordStacks=Math.min(10,(actor.swordStacks||0)+1);}}
         if(id==='1108'){
           const [bounces,damage]=params(id,'02');
           for(let n=0;n<=bounces+(actor.s.eidolon>=1?1:0);n++){
@@ -2142,7 +2230,7 @@
           }
         }
       }else{energy(actor,20);hit(actor,['1301','1108','1111','1206','1310','1214','1315','1317','1321','8005'].includes(id)?params(id,'01')[0]:1,[0],'Базовая атака',{toughness:10});if(id==='1111')lukaGain(actor,1);if(id==='1108')sampoWind(actor,[0]);}
-      if(!(id==='1301'&&useSkill))afterAttack(actor,false,actor.actionKind);actor.fireflySkill=false;actor.gallagherEnhanced=false;if(G){if(useSkill)G.afterSkill(actor);else G.afterBasic(actor);}return true;
+      if(!(id==='1301'&&useSkill))afterAttack(actor,false,actor.actionKind);actor.fireflySkill=false;actor.gallagherEnhanced=false;if(G){if(useSkill)finishSkill(actor);else G.afterBasic(actor);}return true;
     }
     function breakUlt(actor){const id=actor.id,all=allTargets();
       if(id==='1310'){actor.combustionExtensions=0;actor.combustionUntil=now+10000/70;actor.distance=0;record(actor,'Полное сгорание · отсчёт SPD 70');}
@@ -2165,18 +2253,65 @@
       }
       else if(id==='8005'){actor.hmcUntil=actor.turn+3;record(actor,'Запасной танцор · суперпробитие и BE');}
       else if(id==='1301'){const p=params(id,'03');for(const d of dummies)d.besottedUntil=d.turn+p[1]+(actor.s.eidolon>=4?1:0);debuffApplied(actor);hit(actor,p[0],all,'Ульта Галлахера',{toughness:20});actor.gallagherEnhanced=true;actor.distance=0;afterAttack(actor,true);}
-      else if(id==='1214'){if(actor.s.eidolon>=4)buff(actor,id,'xueyiE4',{breakEffect:.4},2);const p=params(id,'03'),available=maxToughness?dummies[0].toughness:0,removed=Math.min(40*efficiency(actor),available),bonus=Math.min(p[2],removed/10*p[1])+(available>=maxToughness*.5&&maxToughness?.1:0);hit(actor,p[0],[0],'Ульта Сюэи',{toughness:40,bonus,ignoreWeakness:true});afterAttack(actor,true);}
+      else if(id==='1214'){if(actor.s.eidolon>=4)buff(actor,id,'xueyiE4',{breakEffect:.4},2);const p=params(id,'03'),maxToughness=dummies[0].maxToughness,available=dummies[0].toughness,removed=Math.min(40*efficiency(actor),available),bonus=Math.min(p[2],removed/10*p[1])+(available>=maxToughness*.5&&maxToughness?.1:0);hit(actor,p[0],[0],'Ульта Сюэи',{toughness:40,bonus,ignoreWeakness:true});afterAttack(actor,true);}
       else if(id==='1111'){const [damage,chance,,duration,gain]=params(id,'03');lukaGain(actor,gain);if(chanceOf('luka-vulnerability',effectChance(actor,chance,0))){dummies[0].lukaVulnUntil=dummies[0].turn+duration;debuffApplied(actor);}hit(actor,damage,[0],'Ульта Луки',{toughness:30});afterAttack(actor,true);}
       else if(id==='1206'){const [damage,duration,,atk]=params(id,'03');hit(actor,damage,[0],'Ульта Сушан',{toughness:30});buff(actor,id,'sushangAtk',{atk},duration);actor.sushangUntil=actor.turn+duration;actor.distance=0;afterAttack(actor,true);}
       else if(id==='1108'){const [damage,,duration,chance]=params(id,'03');hit(actor,damage,all,'Ульта Сампо',{toughness:20});sampoWind(actor,all);for(const i of all)if(chanceOf('sampo-vulnerability',effectChance(actor,chance,i))){dummies[i].sampoVulnUntil=dummies[i].turn+duration;debuffApplied(actor,i);}energy(actor,10);afterAttack(actor,true);}
       else return false;return true;
     }
     function targetSpeed(index){const d=dummies[index];return Math.max(1,(d.speed??100)*(1+enemyBuffValue(index,'speedPct'))*(1-(d.breakSlowUntil>d.turn?.1:0)-(d.slowUntil>d.turn?(d.danSlow||.12):0)-(d.weltSlowUntil>d.turn?.1:0)-(d.ratioTechniqueSlowUntil>d.turn?.15:0)-(d.weightlessUntil>d.turn?params('1004','04')[2]:0)-(d.imprisonedUntil>d.turn?.1:0)-(d.swSpeedUntil>d.turn?.06:0)-(d.gepardSlowUntil>d.turn?.2:0)));}
-    function spendSP(virtual=false){if(copying)return;if(activeActor)activeActor.actionSPSpent=(activeActor.actionSPSpent||0)+1;if(!virtual){sp--;const il=find('1213');if(il?.s.exEidolon&&activeActor&&activeActor!==il){il.exSpent=(il.exSpent||0)+1;if(il.exSpent>=5){il.exSpent-=5;queueFinal('imbibitorEX',il);}}}if(!virtual||virtual==='thrill'){rinSP(1);const mi=find('1312');if(mi){mi.mishaHits=Math.min(10,(mi.mishaHits||3)+1);mi.resource=mi.mishaHits;energy(mi,params(mi.id,'04')[0]);}}wolfSpend();if(!virtual){turnSPSpent++;if(G)G.skillPointSpent(actors,turnSPSpent);}const sparkle=find('1306');if(sparkle?.s.novaflare&&!sparkle.defeated){
-      sparkle.figment=Math.min(3,sparkleFigment(sparkle)+1);sparkle.figmentUntil=sparkle.turn+2;
-      if(activeActor?.buffs.some(b=>b.key==='sparkleSkill'&&b.expires>=activeActor.turn))energy(sparkle,1);
-      if(turnSPSpent>=3)sparkle.freeSkill=true;
-    }else if(sparkle&&!sparkle.s.novaflare)for(const a of actors){const count=a.buffs.find(b=>b.source==='1306'&&b.key==='sparkleTalent')?.values.stacks||0;buff(a,'1306','sparkleTalent',{stacks:Math.min(3,count+1)},2);}}
+    function spendSP(payment='sp'){
+      const payer=activeActor;
+      if(copying)return;
+      if(!payer||payer.defeated)throw Error('Нет действующего плательщика SP.');
+      const real=payment==='sp',free=payment==='free';
+      const before=sp;
+      if(real){
+        if(sp<1)throw Error('Недостаточно SP для оплаты.');
+        sp--;turnSPSpent++;
+      }else if(!free){
+        if(!['squama','thrill'].includes(payment)||!(payer[payment]>0))
+          throw Error('Нет ресурса для замены SP.');
+        payer[payment]--;
+        if(payment==='squama')payer.resource=payer.squama;
+      }
+      if(scenario.audit)record(payer,free?'Бесплатное действие':real?'Расход SP':
+        payment==='squama'?'Оплата Чешуёй дракона':'Оплата Взрывом',0,'sp-cost',null,
+        {payer:payer.id,payment,before,after:sp,cost:before-sp,equivalent:free?0:1,turnSPSpent,
+          ...(!real&&!free?{remaining:payer[payment]}:{})});
+      if(free)return;
+      payer.actionSPSpent=(payer.actionSPSpent||0)+1;
+      if(payer.spTurn!==eventSerial){payer.spTurn=eventSerial;payer.paidSP=0;payer.equivalentSP=0;}
+      payer.equivalentSP++;
+      if(real){
+        // The payer alone can trigger Tengoku. Keep its actual-debit control
+        // separate from effects listening to equivalent skill point use.
+        payer.paidSP++;
+        if(G)G.skillPointSpent([payer],payer.paidSP);
+        const il=find('1213');
+        if(present(il)&&il.s.exEidolon&&payer!==il){
+          il.exSpent=(il.exSpent||0)+1;
+          if(il.exSpent>=5){il.exSpent-=5;queueFinal('imbibitorEX',il);}
+        }
+      }
+      rinSP(1,payer);
+      const mi=find('1312');
+      if(present(mi)){
+        mi.mishaHits=Math.min(10,(mi.mishaHits||3)+1);mi.resource=mi.mishaHits;
+        energy(mi,params(mi.id,'04')[0],'talent');
+      }
+      wolfSpend();
+      const sparkle=find('1306');
+      if(!present(sparkle))return;
+      if(sparkle.s.novaflare){
+        sparkle.figment=Math.min(3,sparkleFigment(sparkle)+1);sparkle.figmentUntil=sparkle.turn+2;
+        if(payer.buffs.some(b=>b.key==='sparkleSkill'&&b.expires>=payer.turn))energy(sparkle,1,'talent');
+        if(payer.equivalentSP>=3)sparkle.freeSkill=true;
+      }else for(const a of actors)if(present(a)){
+        const count=a.buffs.find(b=>b.source==='1306'&&b.key==='sparkleTalent')?.values.stacks||0;
+        buff(a,'1306','sparkleTalent',{stacks:Math.min(3,count+1)},2);
+      }
+    }
     function silverBug(actor,index=0,baseChance=params('1006','04')[3]){if(chanceOf('silver-wolf-bug',effectChance(actor,baseChance,index))){const keys=['swAtkUntil','swDefUntil','swSpeedUntil'],enemy=dummies[index],missing=keys.filter(key=>!(enemy[key]>enemy.turn));const options=missing.length?missing:keys;const key=options[pick('silver-wolf-bug-type',options.length)];if(key==='swDefUntil')applyDefenseDebuff(actor,index,key,4);else{dummies[index][key]=dummies[index].turn+4;debuffApplied(actor,index);}record(actor,'Баг · '+key);}}
     function silverSkill(actor,index,p){
       const enemy=dummies[index],many=debuffCount(index)>=3;
@@ -2328,7 +2463,7 @@
       afterAttack(actor,false,'followup',true);
     }
     function ilHits(actor,weights,main,adjacent=0,roar=false,ultimate=false){for(let n=0;n<weights.length;n++){if(roar&&n>=3){actor.outroar=Math.min(4,(actor.outroar||0)+1);if(actor.s.eidolon>=4)actor.outroarUntil=actor.turn+1;}const s=stat(actor),bonus=(actor.righteous||0)*params('1213','04')[0],extraCritDamage=(actor.outroar||0)*.12;hit(actor,main*weights[n],[0],'Пожиратель Луны · удар '+(n+1),{statSnapshot:s,bonus,extraCritDamage});if(adjacent&&(ultimate||n>=3))hit(actor,ultimate?adjacent*weights[n]:adjacent/(weights.length-3),allTargets().slice(1,3),'Пожиратель Луны · соседние цели',{statSnapshot:s,bonus,extraCritDamage});actor.righteous=Math.min(6+(actor.s.eidolon>=1?4:0),(actor.righteous||0)+(actor.s.eidolon>=1?2:1));}}
-    function ilBasic(actor){const level=actor.s.policy==='basic'?0:Math.min(3,sp+(actor.squama||0)),key=['121301','121308','121310','121312'][level],p=data.character_skills[key].params[actor.s.eidolon>=3?6:5];actor.actionKind='basic';for(let n=0;n<level;n++){if(actor.squama>0){actor.squama--;spendSP(true);}else spendSP();}actor.resource=actor.squama||0;if(!level)gainSP();energy(actor,[20,30,35,40][level]);record(actor,'Усиление базовой · '+level);actor.ilLeap=level===3;if(G)G.beforeBasic(actor);ilHits(actor,[[.3,.7],[.33,.33,.34],[.2,.2,.2,.2,.2],[.142,.142,.142,.142,.142,.142,.148]][level],p[0],p[1]||0,level>=2);if(actor.ilLeap)actor.ilPen=0;actor.ilLeap=false;afterAttack(actor,false,'basic');if(G)G.afterBasic(actor);}
+    function ilBasic(actor){const level=actor.s.policy==='basic'?0:Math.min(3,sp+(actor.squama||0)),key=['121301','121308','121310','121312'][level],p=data.character_skills[key].params[actor.s.eidolon>=3?6:5];actor.actionKind='basic';for(let n=0;n<level;n++){spendSP(actor.squama>0?'squama':'sp');}actor.resource=actor.squama||0;if(!level)gainSP(1,'basic',actor);energy(actor,[20,30,35,40][level]);record(actor,'Усиление базовой · '+level);actor.ilLeap=level===3;if(G)G.beforeBasic(actor);ilHits(actor,[[.3,.7],[.33,.33,.34],[.2,.2,.2,.2,.2],[.142,.142,.142,.142,.142,.142,.148]][level],p[0],p[1]||0,level>=2);if(actor.ilLeap)actor.ilPen=0;actor.ilLeap=false;afterAttack(actor,false,'basic');if(G)G.afterBasic(actor);}
     function argentiTalent(actor,count){actor.apotheosis=Math.min(10+(actor.s.eidolon>=4?2:0),(actor.apotheosis||0)+count);energy(actor,params('1302','04')[0]*count);}
     function weltNovaE1(actor,targets){
       if(!(actor.s.eidolon>=1))return;
@@ -2375,7 +2510,7 @@
       record(actor,'Вельт · Невесомость',0,'debuff');
       afterAttack(actor,true);
     }
-    function weltTalent(actor,targets){for(const i of targets)if(slowed(i)){hit(actor,params('1004','04')[0],[i],'Талант Вельта',{kind:'additional',bonus:!actor.s.novaflare&&maxToughness&&dummies[i].toughness===0?.2:0});if(actor.s.eidolon>=2)energy(actor,3);}}
+    function weltTalent(actor,targets){for(const i of targets)if(slowed(i)){hit(actor,params('1004','04')[0],[i],'Талант Вельта',{kind:'additional',bonus:!actor.s.novaflare&&dummies[i].maxToughness&&dummies[i].toughness===0?.2:0});if(actor.s.eidolon>=2)energy(actor,3);}}
     function jingliuGain(actor,amount){
       const e6=actor.s.eidolon>=6,enhanced=actor.s.novaflare,cap=(enhanced?4:3)+(e6?1:0);
       actor.syzygy=Math.min(cap,(actor.syzygy||0)+amount);
@@ -2422,7 +2557,7 @@
     }
     function jingliuEnhanced(actor){const p=actor.s.novaflare?params(actor.id,'09'):data.character_skills['121209'].params[actor.s.eidolon>=5?11:9];actor.actionKind='skill';if(G)G.beforeSkill(actor);energy(actor,actor.s.novaflare?38:30);const bonus=actor.jingliuE2?.8:0;if(!copying)actor.jingliuE2=false;
       if(actor.s.novaflare)jingliuNovaAttack(actor,p[0],p[2],'Луна на застывшей реке',bonus);
-      else{jingliuE1(actor);const s=jingliuSnapshot(actor);hit(actor,p[0],[0],'Луна на застывшей реке',{statSnapshot:s,bonus});if(dummies.length>1)hit(actor,p[2],allTargets().slice(1,3),'Луна на застывшей реке · соседние цели',{statSnapshot:s,bonus});jingliuSingleTarget(actor,s);}if(!copying)actor.syzygy--;actor.resource=actor.syzygy;if(!actor.syzygy){actor.transmigration=false;actor.moonlight=0;record(actor,'Спектральная трансмиграция · окончание');}afterAttack(actor);if(G)G.afterSkill(actor);settleHP();}
+      else{jingliuE1(actor);const s=jingliuSnapshot(actor);hit(actor,p[0],[0],'Луна на застывшей реке',{statSnapshot:s,bonus});if(dummies.length>1)hit(actor,p[2],allTargets().slice(1,3),'Луна на застывшей реке · соседние цели',{statSnapshot:s,bonus});jingliuSingleTarget(actor,s);}if(!copying)actor.syzygy--;actor.resource=actor.syzygy;if(!actor.syzygy){actor.transmigration=false;actor.moonlight=0;record(actor,'Спектральная трансмиграция · окончание');}afterAttack(actor);if(G)finishSkill(actor);settleHP();}
     function luochaFlower(actor){
       if(actor.fieldUntil>actor.turn)return;
       actor.flowers=Math.min(2,(actor.flowers||0)+1);
@@ -2595,7 +2730,76 @@
         if(key==='arcana')hysiExtra(index);
       }
     }
-    function energy(actor,amount){if(actor.defeated||actor._memo||['1415','1506','1511'].includes(actor.id))return;if(actor.id==='1505'){evanEnergy(actor,amount*stat(actor).energyRegen);return;}const mem=memo('8007');if(mem?.active&&amount>0)memCharge(amount*stat(actor).energyRegen/1000);if(actor.id==='1408'){if(amount>0&&activeActor&&activeActor!==actor&&!form.active)phainonGain(1);return;}if(copying===actor||['1220','1308','1407'].includes(actor.id))return;const cap=data.characters[actor.id].max_sp,previous=actor.energy;actor.energy=Math.min(cap+(actor.id==='1014'?(actor.s.eidolon>=6?200:120):actor.id==='1507'?80:actor.id==='1512'&&actor.fever&&actor.s.eidolon>=6?cap:0),previous+amount*stat(actor).energyRegen);if(['1310','1507'].includes(actor.id)&&amount>0&&actor.energy>=cap)cleanse(actor,actor,Infinity);const yukong=find('1207');if(yukong?.s.eidolon>=2&&cap>0&&previous<cap&&actor.energy>=cap){yukong.yukongCredits??=new Set();if(!yukong.yukongCredits.has(actor.id)){yukong.yukongCredits.add(actor.id);energy(yukong,5);}}}
+    function coneEnergy(owner,event){
+      const cone=owner.eq?.cone;
+      if(!cone||owner.defeated||copying===owner)return;
+      const {id,params:p}=cone;
+      if(id==='20008'&&event==='entry'||id==='21007'&&event==='skill'){
+        for(const target of actors)if(present(target))energy(target,id==='20008'?p[0]:p[1],'cone',owner);
+      }else if(id==='21021'&&event==='turn'){
+        const targets=actors.filter(a=>present(a)&&a!==owner&&!resourceRules.alternate[a.id]&&
+          a.energy<data.characters[a.id].max_sp*p[0]);
+        if(targets.length)energy(targets[pick('quid-pro-quo',targets.length)],p[1],'cone',owner);
+      }else if(id==='20012'&&(event==='attack'||event==='received')||
+               id==='21004'&&event==='attack'||id==='20013'&&event==='skill'){
+        // One trigger per turn, shared by both triggers of Meshing Cogs.
+        if(owner.eq.energyTurn===eventSerial)return;
+        owner.eq.energyTurn=eventSerial;
+        energy(owner,id==='21004'?p[1]:p[0],'cone',owner);
+      }
+    }
+    function finishSkill(actor){
+      G.afterSkill(actor);
+      coneEnergy(actor,'skill');
+    }
+    function useEnergy(actor,cost){
+      const before=actor.energy;
+      actor.energy=Math.max(0,before-cost);
+      if(scenario.audit)record(actor,'Расход энергии · сверхспособность',0,'energy-use',null,
+        {recipient:actor.id,before,after:actor.energy,cost:before-actor.energy});
+    }
+    function energyFloor(actor,value){
+      if(value>actor.energy)energy(actor,value-actor.energy,'floor');
+    }
+    function energy(actor,amount,source='ability',owner=actor){
+      if(actor.defeated||actor._memo||copying===actor||amount===0)return;
+      const base=data.characters[actor.id].max_sp;
+      if(resourceRules.alternate[actor.id]){
+        const before=actor.resource;
+        if(actor.id==='1408'&&owner!==actor&&present(owner)&&!form.active&&
+           (source==='ally-fixed'||source==='ally-percent'||source==='ally-scaled'))phainonGain(1);
+        if(scenario.audit)record(actor,actor.resource>before?'Ядро пламени · заряд':'Обычная энергия не применяется',0,'energy-alternate',null,
+          {recipient:actor.id,source,provider:owner.id,before,after:actor.resource,amount});
+        return;
+      }
+      const rate=resourceRules.fixed.includes(source)?1:stat(actor).energyRegen;
+      const result=resourceRules.credit(actor.energy,amount,resourceRules.cap(actor,base),rate);
+      const {before,after,actual}=result;
+      actor.energy=after;
+      const threshold=resourceRules.threshold(actor,base);
+      const unlocked=before+1e-8<threshold&&after+1e-8>=threshold;
+      if(scenario.audit)record(actor,'Восстановление энергии',0,'energy-gain',null,
+        {recipient:actor.id,provider:owner.id,source,...result,threshold,unlocked,
+          ...(source==='cone'?{cone:owner.eq.cone.id}:{})});
+      if(actual<=0)return;
+      const mem=memo('8007');
+      if(mem?.active)memCharge(actual/(100*params('8007','04')[2]));
+      if(actor.id==='1505')evanEnergy(actor,actual,source==='banger');
+      if(['1310','1507'].includes(actor.id)&&after>=base)cleanse(actor,actor,Infinity);
+      const yukong=find('1207');
+      if(present(yukong)&&yukong.s.eidolon>=2&&before<base&&after>=base){
+        yukong.yukongCredits??=new Set();
+        if(!yukong.yukongCredits.has(actor.id)){
+          yukong.yukongCredits.add(actor.id);
+          energy(yukong,5,'talent');
+        }
+      }
+    }
+    function readyToUlt(actor){
+      if(actor.id==='1506'&&actor.godmode||actor.id==='1407'&&memo('1407').active)return false;
+      const value=resourceRules.alternate[actor.id]?actor.resource:actor.energy;
+      return value+1e-8>=resourceRules.threshold(actor,data.characters[actor.id].max_sp);
+    }
     function splitHit(actor,coefficient,target,label,plan,options={}){
       packetRules.validate(plan);
       if(options.targeting!==undefined&&!['locked','bounce'].includes(options.targeting))throw Error('Неизвестное правило целей серии.');
@@ -2652,7 +2856,7 @@
         const s=options.statPolicy==='target'&&!options.statSnapshot?(spirit?memoStat(spirit):stat(actor)):packetStats;
         const dukeStart=options.statPolicy==='target'&&packetDukeStart!==null?actor.eq.duke:packetDukeStart;
         const targetBonus=actor.id==='1209'&&actor.yanTechniqueUntil>=actor.turn&&enemyHPFraction(target)>=.5?.3:0;
-        const dummy=dummies[target],shielded=boss?.shield>0;
+        const dummy=dummies[target],shielded=boss?.shield>0||dummy.barrier;
         if(actor.id==='1005'&&actor.s.novaflare&&actor.s.eidolon>=1&&!options.dot&&kind!=='additional'){
           actor.kafkaDebuffedTargets??=new Set();
           if(!actor.kafkaDebuffedTargets.has(target)){
@@ -2682,7 +2886,7 @@
           const p=params('1004','03');
           if(dummy.weightlessHits++<p[5])dummy.distance+=10000*p[4];
         }
-        const critRate=options.guaranteedCrit?1:clamp(s.crit+gear.crit+(seeleE1?.15:0)+(weltE6?.3:0)+(options.extraCrit||0)+(actor.id==='8001'&&actor.s.eidolon>=4&&maxToughness&&dummy.toughness===0?.25:0),0,1), critWeight=rollCrits&&!options.dot&&options.fixedCritical===undefined?Number(chanceOf('crit-'+actor.id+'-'+kind+'-'+label+'-'+target,critRate)):critRate;
+        const critRate=options.guaranteedCrit?1:clamp(s.crit+gear.crit+(seeleE1?.15:0)+(weltE6?.3:0)+(options.extraCrit||0)+(actor.id==='8001'&&actor.s.eidolon>=4&&dummy.maxToughness&&dummy.toughness===0?.25:0),0,1), critWeight=rollCrits&&!options.dot&&options.fixedCritical===undefined?Number(chanceOf('crit-'+actor.id+'-'+kind+'-'+label+'-'+target,critRate)):critRate;
         if(crits&&!options.dot&&options.fixedCritical===undefined)crits.push(Boolean(critWeight));
         if(critWeight===1){
           options.onCritical?.();
@@ -2696,7 +2900,7 @@
         const ashen=d.ashenBurn?.expires>=d.turn?ashParams[1]+Math.max(0,(d.ashStacks||0)-1)*ashParams[2]:0,jiaoUlt=jiao?.jiaoZoneUntil>jiao?.turn&&ultimate?params('1218','03')[2]:0,topaz=(followup&&numby?.target===target&&!find('1112').defeated?params('1112','02')[1]:0)+(followup&&find('1223')?.departed&&target===find('1223').prey?.25:0),swRes=(d.swResUntil>d.turn?(d.swResAmount||.1):0)+(d.swWeaknessUntil>d.turn&&d.swWeakness===(options.element||data.characters[actor.id].element)?d.swWeaknessRes:0)+(d.avenResUntil>d.turn?.12:0)+(d.pelaIceUntil>d.turn&&(options.element||data.characters[actor.id].element)==='Ice'?.12:0),topazBonus=actor.id==='1112'&&hasWeakness(target,'Fire')?.15:0;
         const trib=find('1403'),hysi=d.hysiVulnUntil>d.turn?params('1410','02')[2]:0,epiphany=d.epiphanyUntil>d.turn&&(find('1307')?.s.novaflare||enemyPhase&&target===enemyIndex)?params('1307','03')[2]+(find('1307')?.s.novaflare&&find('1307').s.eidolon>=4?.2:0):0,cipher=find('1406'),tribV=trib?.tribZoneUntil>trib?.turn?.3:0,nihility=actors.filter(a=>a!==actor&&data.characters[a.id].path==='Warlock').length,abyss=actor.id==='1308'?(nihility>=(actor.s.eidolon>=2?1:2)?1.6:nihility?1.15:1):1;
         if(actor.id==='1406'&&actor.s.eidolon>=2&&chanceOf('cipher-e2',effectChance(actor,1.2,target))){d.cipherE2Until=d.turn+2;debuffApplied(actor,target);}
-        const damageFactors=[(options.baseDamage??coefficient*(s.atk+(dukeStart===null?0:actor.s.baseAtk*.06*(actor.eq.duke-dukeStart))+(find('1303')?.s.eidolon>=2&&maxToughness&&d.toughness===0?actor.s.baseAtk*.4:0))),(options.elation?1:1+s.damage+native+bonus+targetBonus+gear.damage+(followup&&mort?.s.eidolon>=2&&mort.rageUntil>now?.75:0)+(options.dot&&find('1005')?.s.eidolon>=2&&!find('1005').defeated?(find('1005').s.novaflare?.33:.25):0)+(ashen&&jiao?.s.eidolon>=1?.4:0)+(actor.id==='1103'&&actor.s.eidolon>=6&&d.shock?.expires>d.turn?.3:0)+(actor.id==='1109'&&actor.s.eidolon>=6&&!options.dot&&burning(target)?.2:0)+(actor.id==='1006'&&actor.s.eidolon>=6?Math.min(1,debuffCount(target)*.2):0)+ratioBonus+(actor.id==='1405'&&weaknessCount(target)>=5?.3:0)+(actor.id==='1302'&&enemyHPFraction(target)<=.5?.15:0)+himekoBonus+guiBonus+danBonus+topazBonus+(options.pelaTrace&&debuffCount(target)>0?.2:0)+(actor.id==='1204'&&['basic','skill','ultimate'].includes(kind)&&actor.buffs.some(b=>b.key==='jingE2'&&b.expires>=actor.turn)?.2:0)),critical,defenseMultiplier(actor,target,kind,Boolean(options.memo)||/Повелитель молний|Счетовод|Фуюань|Душа дракона/.test(label),options.elation,(options.defIgnore||0)+(seeleE1?.2:0)),resistanceMultiplier(target,options.element||data.characters[actor.id].element,s.resPen+(options.extraResPen||0)+danPen+swRes+eidolonEnemyRes(target,options.element||data.characters[actor.id].element)+(d.archerQuantumUntil>d.turn&&data.characters[actor.id].element==='Quantum'?.2:0)+(numby?.acting&&actor.id==='1112'&&actor.s.eidolon>=6?.1:0)+(dummies[target].luochaResUntil>dummies[target].turn?.2:0)+(ashen&&jiao?.s.eidolon>=6?d.ashStacks*.03:0)+(actor.id==='1213'&&actor.ilLeap?(actor.ilPen||0)*.2:0)+(acheronE6&&ultimate?.2:0)+(actor.id==='1220'&&actor.s.eidolon>=6&&ultimate?.2:0)),(1+sparkleVulnerability(actor)+sixthVulnerability(target)+(ultimate&&find('1308')?.s.eidolon>=4?.08:0)+(d.jingWeak||0)*.12+vulnerability+weltVulnerability+ashen+jiaoUlt+topaz+hysi+epiphany+tribV+(cipher?.4:0)+(d.cipherE2Until>d.turn?.3:0)+eidolonVulnerability(target)+(d.lukaVulnUntil>d.turn?params('1111','03')[2]:0)+(options.dot&&d.sampoVulnUntil>d.turn?params('1108','03')[1]:0)+(options.dot&&d.kafkaDotVulnUntil>d.turn?.3:0)+(actor.id==='1315'&&actor.duelUntil>actor.turn&&target===0?(actor.s.eidolon>=4?.42:.3):0)),abyss,(options.elation?1:options.originalMultiplier||1),(kind==='skill'&&find('1508')?.s.eidolon>=2?1.3:1),(actor.id==='1510'&&actor.s.eidolon>=2&&(ultimate||actor.novaActing)?1.3:1),(options.memo&&find('1413')?.s.eidolon>=1?(dummies.length===1?1.5:dummies.length===2?1.3:dummies.length===3?1.25:1.2):1),(actor.id==='1405'&&actor.s.eidolon>=6?1.3:1),(options.dot&&find('1410')?.s.eidolon>=1?1.16:1),(actor.id==='1014'&&ultimate&&actor.kingUltActive?2:1),(maxToughness&&d.toughness>0?.9:1),(options.elation?1:1-(actor.s.weaken||0)),((1-(scenario.enemyMitigation||0))*enemyMitigation(target))];const calculated=damageRules.product(damageFactors);const damage=enemyDamage(target,calculated,options.dot?null:actor,kind,{damageOwner:actor.id,triggerSource:options.triggerSource||actor.id,sourceAction:activeActor?.actionKey??null});actor.total+=damage;damageByTarget[target]+=damage;total+=damage;summerRecord(actor,damage);if(trib?.s.eidolon>=1&&!options.dot&&kind!=='additional')actor.tribAttackDamage=(actor.tribAttackDamage||0)+damage;if(aeon&&aha.acting)aha.instantDamage+=damage;sixthTrue(actor,damage,target,options);if(options.memo)actor.memoDamage=(actor.memoDamage||0)+damage;if(cipher&&!cipher.cipherUlting){const speed=stat(cipher).speed,mult=speed>=170?2:speed>=140?1.5:1;cipher.bank=(cipher.bank||0)+damage*((target===patron?params(cipher.id,'04')[1]:.08)*mult*(cipher.s.eidolon>=1?1.5:1)+(actor===cipher&&followup&&cipher.s.eidolon>=6?.16:0));}if(!shielded&&!options.dot&&kind!=='additional'){const entangle=d.breakStatuses?.Quantum;if(entangle?.remaining>0&&entangle.action!==actor.actionKey){entangle.stacks=Math.min(5,entangle.stacks+1);entangle.action=actor.actionKey;}}if(!shielded)reduceToughness(actor,target,toughnessAmount(actor,target,label,options,kind),options);if(actor.id==='1405'&&['basic','skill','ultimate'].includes(kind)&&(!boss||d.hp>0))anaxaImplant(actor,target);if(scenario.audit&&keepLog)record(actor,'Расчёт попадания',0,'damage-calculation',null,{attackLabel:label,packet:options.packet||null,statPolicy:options.statPolicy||'packet',action:actor.actionKey,targets:[target],damageKind:kind,coefficient,baseDamage:options.baseDamage??null,stats:{atk:s.atk,hp:s.hp,def:s.def,crit:critRate,critDamage:s.critDamage},equipment:gear,factors:Object.fromEntries(["base","damageBoost","critical","defense","resistance","vulnerability","abyss","originalMultiplier","rinE2","novaE2","evernightE1","anaxaE6","hysilensE1","saberUltimate","toughness","weaken","mitigation"].map((key,i)=>[key,damageFactors[i]])),criticalMultiplier:critical,calculated,effectiveDamage:damage});if(dukeStart!==null)G.hitEnd(actor,1,true);}
+        const damageFactors=[(options.baseDamage??coefficient*(s.atk+(dukeStart===null?0:actor.s.baseAtk*.06*(actor.eq.duke-dukeStart))+(find('1303')?.s.eidolon>=2&&d.maxToughness&&d.toughness===0?actor.s.baseAtk*.4:0))),(options.elation?1:1+s.damage+native+bonus+targetBonus+gear.damage+(followup&&mort?.s.eidolon>=2&&mort.rageUntil>now?.75:0)+(options.dot&&find('1005')?.s.eidolon>=2&&!find('1005').defeated?(find('1005').s.novaflare?.33:.25):0)+(ashen&&jiao?.s.eidolon>=1?.4:0)+(actor.id==='1103'&&actor.s.eidolon>=6&&d.shock?.expires>d.turn?.3:0)+(actor.id==='1109'&&actor.s.eidolon>=6&&!options.dot&&burning(target)?.2:0)+(actor.id==='1006'&&actor.s.eidolon>=6?Math.min(1,debuffCount(target)*.2):0)+ratioBonus+(actor.id==='1405'&&weaknessCount(target)>=5?.3:0)+(actor.id==='1302'&&enemyHPFraction(target)<=.5?.15:0)+himekoBonus+guiBonus+danBonus+topazBonus+(options.pelaTrace&&debuffCount(target)>0?.2:0)+(actor.id==='1204'&&['basic','skill','ultimate'].includes(kind)&&actor.buffs.some(b=>b.key==='jingE2'&&b.expires>=actor.turn)?.2:0)),critical,defenseMultiplier(actor,target,kind,Boolean(options.memo)||/Повелитель молний|Счетовод|Фуюань|Душа дракона/.test(label),options.elation,(options.defIgnore||0)+(seeleE1?.2:0)),resistanceMultiplier(target,options.element||data.characters[actor.id].element,s.resPen+(options.extraResPen||0)+danPen+swRes+eidolonEnemyRes(target,options.element||data.characters[actor.id].element)+(d.archerQuantumUntil>d.turn&&data.characters[actor.id].element==='Quantum'?.2:0)+(numby?.acting&&actor.id==='1112'&&actor.s.eidolon>=6?.1:0)+(dummies[target].luochaResUntil>dummies[target].turn?.2:0)+(ashen&&jiao?.s.eidolon>=6?d.ashStacks*.03:0)+(actor.id==='1213'&&actor.ilLeap?(actor.ilPen||0)*.2:0)+(acheronE6&&ultimate?.2:0)+(actor.id==='1220'&&actor.s.eidolon>=6&&ultimate?.2:0)),(1+sparkleVulnerability(actor)+sixthVulnerability(target)+(ultimate&&find('1308')?.s.eidolon>=4?.08:0)+(d.jingWeak||0)*.12+vulnerability+weltVulnerability+ashen+jiaoUlt+topaz+hysi+epiphany+tribV+(cipher?.4:0)+(d.cipherE2Until>d.turn?.3:0)+eidolonVulnerability(target)+(d.lukaVulnUntil>d.turn?params('1111','03')[2]:0)+(options.dot&&d.sampoVulnUntil>d.turn?params('1108','03')[1]:0)+(options.dot&&d.kafkaDotVulnUntil>d.turn?.3:0)+(actor.id==='1315'&&actor.duelUntil>actor.turn&&target===0?(actor.s.eidolon>=4?.42:.3):0)),abyss,(options.elation?1:options.originalMultiplier||1),(kind==='skill'&&find('1508')?.s.eidolon>=2?1.3:1),(actor.id==='1510'&&actor.s.eidolon>=2&&(ultimate||actor.novaActing)?1.3:1),(options.memo&&find('1413')?.s.eidolon>=1?(dummies.length===1?1.5:dummies.length===2?1.3:dummies.length===3?1.25:1.2):1),(actor.id==='1405'&&actor.s.eidolon>=6?1.3:1),(options.dot&&find('1410')?.s.eidolon>=1?1.16:1),(actor.id==='1014'&&ultimate&&actor.kingUltActive?2:1),(d.maxToughness&&d.toughness>0?.9:1),(options.elation?1:1-(actor.s.weaken||0)),((1-(scenario.enemyMitigation||0))*enemyMitigation(target))];const calculated=damageRules.product(damageFactors);const damage=enemyDamage(target,calculated,options.dot?null:actor,kind,{damageOwner:actor.id,triggerSource:options.triggerSource||actor.id,sourceAction:activeActor?.actionKey??null});actor.total+=damage;damageByTarget[target]+=damage;total+=damage;summerRecord(actor,damage);if(trib?.s.eidolon>=1&&!options.dot&&kind!=='additional')actor.tribAttackDamage=(actor.tribAttackDamage||0)+damage;if(aeon&&aha.acting)aha.instantDamage+=damage;sixthTrue(actor,damage,target,options);if(options.memo)actor.memoDamage=(actor.memoDamage||0)+damage;if(cipher&&!cipher.cipherUlting){const speed=stat(cipher).speed,mult=speed>=170?2:speed>=140?1.5:1;cipher.bank=(cipher.bank||0)+damage*((target===patron?params(cipher.id,'04')[1]:.08)*mult*(cipher.s.eidolon>=1?1.5:1)+(actor===cipher&&followup&&cipher.s.eidolon>=6?.16:0));}if(!shielded&&!options.dot&&kind!=='additional'){const entangle=d.breakStatuses?.Quantum;if(entangle?.remaining>0&&entangle.action!==actor.actionKey){entangle.stacks=Math.min(5,entangle.stacks+1);entangle.action=actor.actionKey;}}if(!shielded)reduceToughness(actor,target,toughnessAmount(actor,target,label,options,kind),options);if(actor.id==='1405'&&['basic','skill','ultimate'].includes(kind)&&(!boss||d.hp>0))anaxaImplant(actor,target);if(scenario.audit&&keepLog)record(actor,'Расчёт попадания',0,'damage-calculation',null,{attackLabel:label,packet:options.packet||null,statPolicy:options.statPolicy||'packet',action:actor.actionKey,targets:[target],damageKind:kind,coefficient,baseDamage:options.baseDamage??null,stats:{atk:s.atk,hp:s.hp,def:s.def,crit:critRate,critDamage:s.critDamage},equipment:gear,factors:Object.fromEntries(["base","damageBoost","critical","defense","resistance","vulnerability","abyss","originalMultiplier","rinE2","novaE2","evernightE1","anaxaE6","hysilensE1","saberUltimate","toughness","weaken","mitigation"].map((key,i)=>[key,damageFactors[i]])),criticalMultiplier:critical,calculated,effectiveDamage:damage});if(dukeStart!==null)G.hitEnd(actor,1,true);}
       if(astra&&kind==='basic')actor.basicTotal=(actor.basicTotal||0)+total;
       const mei=find('1303');if(!options.dot&&kind!=='additional'&&mei?.meiUltUntil>mei?.turn)for(const i of targets)if(!dummies[i].rebloomLock)dummies[i].rebloom={owner:mei.id};if(G&&followup&&!options.group)G.followupEnd(actor);record(actor,label,total,options.dot?'dot':followup?'followup':'attack',crits,{targets,action:actor.actionKey,...(options.packet?{packet:options.packet}:{}),statPolicy:options.statPolicy||'packet',damageOwner:actor.id,triggerSource:options.triggerSource||actor.id});if(options.dot&&!options.noHysi)for(const i of targets)hysiExtra(i);return total;
     }
@@ -2756,12 +2960,169 @@
     function heal(actor,amount,healer=actor){if(actor.defeated)return;if(allyDebuffs(actor).some(d=>d.kind==='healingBlock')){record(healer,'Лечение заблокировано',0,'healing-blocked',null,{recipient:actor.id});return;}const owner=healer._memo?.owner||healer;const max=stat(actor).hp,before=actor.currentHP,fraction=before/max,incoming=(actor.s.healingTaken||0)+(actor.id==='1205'&&(actor.s.novaflare||fraction<=.5)?.2:0)+(actor.id==='1507'&&actor.rageUntil>now?.5:0)+(actor.mydeiHeal||0)+(find('1407')?.s.eidolon>=4?.2:0),outgoing=(owner.s.healingBonus||0)+(owner.eq?.p.HealRatioBase||0)+owner.buffs.reduce((sum,b)=>sum+(b.expires>=owner.turn?b.values.healing||0:0),0)+(healer.id==='1409'?Math.min(200,Math.max(0,stat(owner).speed-200))*.01+(fraction<=.5?.25:0):0)+(G?.has(owner,'320')?(stat(owner).speed>=180?.2:stat(owner).speed>=135?.12:0):0)+(healer.id==='1503'?elation(owner)*.2:0)+(healer.id==='1105'?.1:0)+(healer.id==='1105'&&fraction<=.3?.5:0)+(healer.id==='1222'?Math.min(.2,breakValue(healer)*.1):0)+(healer.id==='1110'&&healer.s.eidolon>=1&&fraction<=.5?.2:0)+(healer.id==='1301'?Math.min(.75,breakValue(healer)*.5):0)+(healer.id==='1217'&&healer.s.novaflare&&healer.s.eidolon>=1&&healer.divineUntil>healer.turn?.2:0)+(healer.id==='1217'&&healer.s.eidolon>=4?.8*Math.max(0,1-fraction):0),value=amount*(1+incoming)*(1+outgoing);if(healer.id==='1211'&&before+value>max)buff(actor,healer.id,'bailuHP',{hp:.1},2);actor.currentHP=Math.min(stat(actor).hp,before+value);if(actor.currentHP>before)releaseMoon(actor,'healing');if(actor.id==='1205'&&actor.s.novaflare)actor.hpLost=Math.min(max*.9,actor.hpLost+Math.max(0,value)*.25);if(actor.id==='1404'&&actor.vendetta&&actor.s.eidolon>=2&&!actor.mydeiActing){const charge=Math.max(0,Math.min(40-(actor.healCharge||0),(actor.currentHP-before)/max*40));actor.healCharge=(actor.healCharge||0)+charge;actor.mydeiCharge=Math.min(200,(actor.mydeiCharge||0)+charge);}if(actor.id==='1321'&&healer!==actor&&actor.blessTurn!==actor.turn){actor.blessTurn=actor.turn;dahliaBless();}if(actor.id==='1415'&&!actor._memo)syncDemiHP();if(healer.id==='1217'&&healer.s.eidolon>=6)buff(actor,healer.id,'huohuoE6',{damage:.5},2);recordHealing(actor,healer,value);if(scenario.audit)record(healer,'Исцеление · '+data.characters[actor.id].name,0,'healing',null,{recipient:actor.id,healing:value,effectiveHealing:Math.max(0,actor.currentHP-before),overheal:Math.max(0,value-(actor.currentHP-before)),hpLossTally:actor.hpLost||0});if(G?.healing)G.healing(owner,actor);phainonTarget(actor,healer,true);if(actor.currentHP>before)record(healer,'Лечение '+(actor._memo?.name||data.characters[actor.id].name)+' · '+(actor.currentHP-before).toFixed(2)+' HP');}
     function loseHP(actor,amount,canDie=false,enemyHit=false,incoming=false){if(copying===actor||actor.defeated||amount<=0)return;const before=actor.currentHP,lost=Math.min(amount,Math.max(0,before-(canDie?0:1)));actor.currentHP-=lost;if(scenario.audit&&lost>0)record(actor,canDie?'Потеря HP':'Расход HP',0,canDie?'hp-loss':'hp-cost',null,{recipient:actor.id,before,after:actor.currentHP,hpLoss:lost,requested:amount,incoming});if(actor.id==='1205'&&actor.s.eidolon>=4&&(actor.bladeE4||0)<2){const half=stat(actor).hp*.5;if(before>half&&actor.currentHP<=half){actor.bladeE4=(actor.bladeE4||0)+1;record(actor,'Блэйд E4 · макс. HP повышено');}}const fu=find('1208');if(fu?.s.eidolon>=6&&fu.matrixUntil>fu.turn&&!actor._memo)fu.matrixLoss=(fu.matrixLoss||0)+lost;if(actor.id==='1415'&&!actor._memo)syncDemiHP();if(lost>0){jingliuHPLoss(actor,enemyHit);if(actor.id==='1507'&&actor.s.eidolon>=6&&actor.rageUntil>now&&actor.mortLossEvent!==eventSerial){actor.mortLossEvent=eventSerial;actor.mortCharge=(actor.mortCharge||0)+1;}const hy=find('1409');if(hy?.s.eidolon>=2)buff(actor,hy.id,'hyacineE2',{speedPct:.3},2);if(actor.id==='1413'){const e=find('1413');everGain(2);buff(e,e.id,'everLoss',{critDamage:.6},2);}
       if(actor.id==='1404'&&!actor.mydeiActing)actor.mydeiCharge=Math.min(200,(actor.mydeiCharge||0)+lost/stat(actor).hp*100);hpLossSerial++;actor.hpLost=Math.min(stat(actor).hp*.9,actor.hpLost+lost);if(!enemyHit||actor.id!=='1205'||actor.bladeEnemyAttack!==enemySerial){actor.bladeCharges=Math.min(bladeChargeCap(actor),actor.bladeCharges+1);if(enemyHit&&actor.id==='1205')actor.bladeEnemyAttack=enemySerial;}if(G)G.hpLoss(actor);const c=find('1407');if(c&&!form.active){c.castStacks=Math.min(3,(c.castBoostUntil>c.turn?c.castStacks||0:0)+1);c.castBoostUntil=c.turn+3;if(actor!==memo('1407').unit)castGain(lost);}const ica=memo('1409');if(ica?.active&&actor!==ica.unit){ica.hurt??=new Set();ica.hurt.add(actor);}}}
+    function isMajor(index){return waves?dummies[index].id===encounters.gepard:Boolean(boss&&index===0);}
+    function describeEnemy(d){
+      return {uid:d.uid,id:d.id,name:d.name,level:d.level,maxHP:d.maxHP,speed:d.speed,weaknesses:[...d.weaknesses],
+        maxToughness:d.maxToughness,effectRes:d.statusProfile.effectRes,controlRes:d.statusProfile.controlRes,resistances:{...d.resistances}};
+    }
+    function enemyAppears(d,reason){
+      if(keepLog)encounterLog.push({wave:boss.wave,reason,d});
+      record(null,d.name+' · выход на поле',0,'spawn',null,{reason,enemy:describeEnemy(d),slot:dummies.indexOf(d)});
+    }
+    function support(d){
+      const team=dummies.filter(other=>other.hp>0&&other!==d&&other.id!==encounters.cannon);
+      const target=team.find(x=>x.id===encounters.gepard)||team.find(x=>!dummies.some(y=>y.support===x.uid))||team[0];
+      if(!target)return false;
+      d.support=target.uid;
+      record(null,d.name+' · поддержка → '+target.name,0,'enemy-support',null,{uid:d.uid,recipientUid:target.uid});
+      return true;
+    }
+    function exposeWave(){
+      for(const d of dummies)if(d.hp>0)d.memoryExposed=true;
+      record(null,'Воспоминание 15 · получаемый урон +35% до хода цели',0,'wave-effect');
+    }
+    function waveStart(){
+      record(null,'Волна '+boss.wave+' из '+waves.length,0,'wave-start',null,{count:waves.length});
+      for(const d of dummies)enemyAppears(d,'wave');
+      if(memory15){
+        exposeWave();
+        for(const d of dummies)if(d.id===encounters.cannon)support(d);
+      }
+    }
+    function replaceEnemies(next){
+      // Persist per-enemy state on surviving objects. References held by allies are slot indices.
+      const remap=(obj,key)=>{
+        if(!obj||!Number.isInteger(obj[key]))return;
+        const index=next.indexOf(dummies[obj[key]]);
+        obj[key]=index<0?undefined:index;
+      };
+      remap(numby,'target');
+      for(const a of actors){
+        for(const key of ['prey','burden','ashBait','ratioTarget'])remap(a,key);
+        if(a.ratioTarget===undefined&&a.ratioMarks)a.ratioMarks=0;
+        if(a.id==='1223'&&a.departed&&a.prey===undefined)leavePrey(a);
+      }
+      for(const [slot,d] of dummies.entries()){
+        const moved=next.indexOf(d);
+        if(moved<0)record(null,d.name+' · уход с поля',0,'despawn',null,{uid:d.uid,slot,reason:d.hp>0?'withdraw':'defeat'});
+        else if(moved!==slot)record(null,d.name+' · позиция '+(slot+1)+' → '+(moved+1),0,'enemy-move',null,{uid:d.uid,slot,to:moved});
+      }
+      dummies.splice(0,dummies.length,...next);
+    }
+    function applyEnemyEntry(added){
+      const argenti=find('1302');if(present(argenti))energy(argenti,2*added.length);
+      const wolf=find('1006');
+      if(present(wolf)&&wolf.s.novaflare&&wolf.s.eidolon>=2)for(const d of added)d.swE2=true;
+      const swan=find('1307');
+      if(present(swan)&&swan.s.novaflare)blackSwanEntry(swan,added);
+    }
+    function settleWaves(){
+      if(boss.result!=='timeout')return;
+      const alive=dummies.filter(d=>d.hp>0&&!d.withdraw);
+      if(alive.length){
+        // Do not change indices in a running enemy action or between its hits.
+        if(!enemyPhase&&!enemyActionDepth&&!enemySequenceDepth&&alive.length!==dummies.length)replaceEnemies(alive);
+        return;
+      }
+      boss.cleared=boss.wave;
+      record(null,'Волна '+boss.wave+' пройдена',0,'wave-end');
+      if(boss.wave===waves.length){
+        for(const [slot,d] of dummies.entries())record(null,d.name+' · уход с поля',0,'despawn',null,{uid:d.uid,slot,reason:d.withdraw?'withdraw':'defeat'});
+        boss.result='victory';return;
+      }
+      const next=waves[boss.wave].map((e,i)=>enemySlot(i,e));
+      replaceEnemies(next);boss.wave++;boss.lock=null;
+      if(memory15){
+        // New first cycle. Already consumed cycles stay consumed.
+        const extension=now+150-nextCycle;
+        horizon+=extension;
+        for(const checkpoint of checkpoints)if(checkpoint.av>=nextCycle)checkpoint.av+=extension;
+        nextCycle=now+150;
+        for(const a of actors)if(present(a))a.distance=10000;
+        for(const m of memories)if(m.active)m.distance=10000;
+        for(const summon of [lord,numby,dragon,fuyuan])if(summon)summon.distance=10000;
+        if(elationActors.length)aha.distance=10000;
+        if(ellen)sharkDistance=10000;
+      }
+      waveStart();applyEnemyEntry(next);
+      // Only the wave component of the original preparation repeats. A phase or a summon never calls this.
+      const savedActor=activeActor;
+      for(const step of scenario.prebattle||[]){
+        if(!['1220','1308','1309','1310','1408','1506','1510'].includes(step.id))continue;
+        const actor=find(step.id);
+        if(!present(actor))continue;
+        const savedKind=actor.actionKind;
+        techniqueEffect(step,true);
+        actor.actionKind=savedKind;
+      }
+      activeActor=savedActor;
+      if(!allTargets().length)settleWaves();
+    }
+    function reinforcement(commander){
+      const add=id=>{
+        if(allTargets().length>3)return;
+        const d=enemySlot(dummies.length,encounters.profile(id));
+        if(id===encounters.cannon)d.distance=0;
+        d.summoner=commander.uid;
+        dummies.push(d);enemyAppears(d,'summon');applyEnemyEntry([d]);
+        if(id===encounters.cannon)support(d);
+      };
+      if(commander.callGuards){add(encounters.guard);add(encounters.guard);}
+      else add(encounters.cannon);
+      commander.callGuards=!commander.callGuards;
+      const choices=actors.filter(present);
+      const target=choices.length&&choices[pick('gepard-command',choices.length)];
+      if(target){
+        boss.lock={id:target.id,until:target.turn+2};
+        record(null,'Гепард · сосредоточить огонь → '+data.characters[target.id].name,0,'enemy-lock',null,{recipient:target.id});
+      }
+    }
+    function waveTurn(index){
+      const enemy=dummies[index];
+      if(!memory15){enemyActionSequence(index,[enemy.attack]);return;}
+      if(enemy.id===encounters.gepard){
+        const actions=[[100402001,100402002],[100402005,100402003],[100402004]][enemy.commandStep||0];
+        enemy.commandStep=((enemy.commandStep||0)+1)%3;
+        enemyActionSequence(index,actions.map(skillId=>[100402005,100402003].includes(skillId)?{skillId,command:true}:encounters.attack(skillId)));
+      }else if(enemy.id===encounters.cannon){
+        if(!dummies.some(d=>d.hp>0&&d.uid===enemy.support)&&support(enemy))return;
+        enemyActionSequence(index,[encounters.attack(100203001)]);
+      }else enemyActionSequence(index,[encounters.attack(enemy.id===encounters.guard?100205001:100204001)]);
+    }
+    function enemySkill(index,action){
+      const enemy=dummies[index];
+      if(action.command){
+        if(action.skillId===100402005)reinforcement(enemy);
+        else{
+          for(const d of dummies)if(d.hp>0)d.barrier=true;
+          record(null,'Гепард · барьер на одну атаку',0,'shield',null,{skillId:action.skillId});
+        }
+        return;
+      }
+      const locked=boss.lock&&find(boss.lock.id);
+      const target=trainingAttack(index,{...action,locked:present(locked)&&locked.turn<boss.lock.until?locked.id:null});
+      if(!target||!memory15||enemy.hp<=0)return;
+      if(action.skillId===100204001)inflictAllyDebuff(target,'defDown',.5,2,{effectHit:encounters.level65.effectHit});
+      if(action.skillId===100205001)inflictAllyDebuff(target,'bleed',0,2,{effectHit:encounters.level65.effectHit,power:Math.min(stat(target).hp*.15,encounters.level65.attack*5)});
+      for(const gun of dummies){
+        if(gun.hp<=0||gun.support!==enemy.uid||gun.freeze||gun.toughness<=0||!actors.some(present))continue;
+        const old=enemyIndex;enemyIndex=dummies.indexOf(gun);
+        try{
+          enemySerial++;
+          record(null,gun.name+' · огневая поддержка',0,'enemy-assist',null,{uid:gun.uid,trigger:enemy.uid});
+          trainingAttack(enemyIndex,{...encounters.attack(100203003),locked:target.id});
+        }finally{enemyIndex=old;}
+      }
+    }
     function settleEncounter(){
       if(actors.every(actor=>actor.defeated)){boss.result='defeat';return;}
+      if(waves){settleWaves();return;}
       if(dummies[0].hp>0)return;
       boss.cleared=boss.phase;
       if(boss.phase===3){boss.result='victory';return;}
+      for(const [slot,d] of dummies.entries())record(null,d.name+' · уход с поля',0,'despawn',null,{slot,reason:'phase'});
       boss.phase++;
+      record(null,'Гепард · начало фазы '+boss.phase,0,'phase-start');
       boss.shield=boss.hp*.2;
       for(let i=0;i<dummies.length;i++)dummies[i]=enemySlot(i);const argenti=find('1302');if(argenti&&!argenti.defeated)energy(argenti,2*dummies.length);if(numby)numby.target=undefined;
       const ratio=find('1305');if(ratio)ratio.ratioMarks=0;
@@ -2776,7 +3137,7 @@
       const area=index===0&&enemy.turn%3===0;
       const name=area?'Ледяной водопад':enemy.name+' · атака';
       const power=(index===0?1800:750)*(1+(boss.phase-1)*.2)*(area?1.25:1);
-      enemyActionSequence(index,[{name,power,area,element:scenario.incomingElement||(index===0?'Ice':'Physical')}]);
+      enemyActionSequence(index,[{name,power,area,energy:area?15:10,element:scenario.incomingElement||(index===0?'Ice':'Physical')}]);
     }
     function releaseMoon(actor,reason){
       if(!actor.moonUntil)return;
@@ -2833,7 +3194,7 @@
       for(const a of fallen){
         if(a.id==='1104'&&!a.gepardRevived){
           a.gepardRevived=true;
-          a.energy=data.characters[a.id].max_sp;
+          energyFloor(a,data.characters[a.id].max_sp);
           if(a.s.eidolon>=6)a.distance=0;
           revive(a,a,params(a.id,'04')[0]+(a.s.eidolon>=6?.5:0),'Несгибаемая воля · восстановление HP и энергии');
         }else if(a.id==='1404'&&a.vendetta){
@@ -2845,7 +3206,7 @@
           }
         }else if(a.id==='1507'&&a.rageUntil>now){
           a.rageUntil=0;
-          a.energy=Math.max(a.energy,data.characters[a.id].max_sp*.75);
+          energyFloor(a,data.characters[a.id].max_sp*.75);
           revive(a,a,params(a.id,'03')[5],'Безмерная ярость · спасение от смертельного удара');
         }
       }
@@ -2938,17 +3299,22 @@
     }
     let enemyActionDepth=0;
     function enemyActionSequence(index,actions){
+      enemySequenceDepth++;
+      try{return performEnemyActions(index,actions);}
+      finally{enemySequenceDepth--;}
+    }
+    function performEnemyActions(index,actions){
       const original=dummies[index],phase=boss?.phase,imprisoned=original.imprisonedUntil||0;
       for(let action=0;action<actions.length;action++){
         const reason=boss&&boss.result!=='timeout'?'encounter-ended':
           dummies[index]!==original||boss?.phase!==phase?'phase':
           boss&&original.hp<=0?'defeated':original.freeze?'freeze':
-          maxToughness&&original.toughness<=0?'break':
+          original.maxToughness&&original.toughness<=0?'break':
           action>0&&(original.imprisonedUntil||0)>imprisoned?'imprisonment':null;
         if(reason){if(scenario.audit)record(null,'Оставшиеся действия врага отменены',0,'enemy-actions-cancelled',null,{enemy:index,remaining:actions.length-action,reason});break;}
         if(scenario.audit)record(null,'Начало действия врага',0,'enemy-action-start',null,{enemy:index,index:action+1,count:actions.length});
         if(action>0)enemySerial++;
-        trainingAttack(index,actions[action]);
+        if(waves)enemySkill(index,actions[action]);else trainingAttack(index,actions[action]);
         if(scenario.audit)record(null,'Конец действия врага',0,'enemy-action-end',null,{enemy:index,index:action+1,count:actions.length});
         if(action+1<actions.length){
           const previousPhase=enemyPhase,previousIndex=enemyIndex;
@@ -2977,10 +3343,13 @@
         return weight;
       });
       if(!candidates.length)return;
-      const recipients=attack?.area?candidates:[candidates[choose('enemy-target-'+index,weights)]];
+      const primary=attack?.area?null:candidates.find(a=>a.id===attack?.locked)||candidates[choose('enemy-target-'+index,weights)];
+      const recipients=attack?.area?candidates:attack?.splash?candidates.filter(a=>Math.abs(actors.indexOf(a)-actors.indexOf(primary))<=1):[primary];
+      if(waves)record(null,dummies[index].name+' · '+attack.name,0,'enemy-attack',null,
+        {uid:dummies[index].uid,skillId:attack.skillId,recipients:recipients.map(a=>a.id),primary:primary?.id,power:attack.power});
       const shieldedBefore=recipients.some(a=>activeShields(a).length);
       const avent=find('1304'),wagers=avent?recipients.filter(a=>a.avenShield?.expires>=a.turn):[];
-      const hitCount=scenario.incomingHits??1;
+      const hitCount=attack?.hits??scenario.incomingHits??1;
       if(attack){
         const hysilens=find('1410');
         const atkDown=(dummies[index].huohuoAtkUntil>dummies[index].turn?.25:0)+(dummies[index].swAtkUntil>dummies[index].turn?params('1006','04')[0]:0)+
@@ -2988,7 +3357,7 @@
         const weak=dummies[index].natashaWeakenUntil>dummies[index].turn?.3:0;
         const reduced=atkDown||weak?{...attack,power:attack.power*Math.max(0,1-atkDown)*(1-weak)}:attack;
         for(let hitIndex=0;hitIndex<hitCount;hitIndex++)
-          for(const recipient of recipients)if(!recipient.defeated)incomingHit(recipient,reduced,hitIndex,hitCount);
+          for(const recipient of recipients)if(!recipient.defeated)incomingHit(recipient,attack.splash&&recipient!==primary?{...reduced,power:reduced.power*attack.splash}:reduced,hitIndex,hitCount);
         resolveLethals();
       }else{
         const [target]=recipients;
@@ -3005,11 +3374,13 @@
         aventFollow(avent);
       }
       if(survivors.length)queueResponses(survivors,index,shieldedBefore);
+      return primary||recipients[0];
     }
     function attacked(target,attack){
       if(attack)afterDirectHit(target);
       if(!boss&&statusRules.controls.includes(scenario.enemyDebuff))inflictAllyDebuff(target,scenario.enemyDebuff);
-      energy(target,5);
+      energy(target,attack?.energy??scenario.incomingEnergy??5,'incoming');
+      coneEnergy(target,'received');
       const survival=target.buffs.find(effect=>effect.key==='survival'&&effect.expires>=target.turn);
       const lynx=survival&&find(survival.source);
       if(lynx&&!lynx.defeated)energy(lynx,2);
@@ -3163,7 +3534,7 @@
         spendSP();
         coup(actor,()=>castRegularSkill(actor));
         castRegularSkill(actor);
-        if(G)G.afterSkill(actor);
+        if(G)finishSkill(actor);
       }else{
         if(G)G.beforeBasic(actor);
         gainSP();
@@ -3199,7 +3570,7 @@
       beginAction(actor);
       if(G)G.beforeSkill(actor);
       seeleSkill(actor,index,true);
-      if(G)G.afterSkill(actor);
+      if(G)finishSkill(actor);
       actor.actionKind=previous;
     }
     function yanqingE1(actor){const d=dummies[0];if(actor.s.eidolon>=1&&(d.freeze||d.breakFrozen))hit(actor,.6,[0],'Яньцин E1 · дополнительный урон',{kind:'additional',toughness:0});}
@@ -3210,6 +3581,10 @@
     }
     function afterAttackBody(attacker,isUltimate,kind,suppressJadeCharge){
       activeActor=attacker;
+      if(memory15)for(const d of dummies)if(d.barrierOwner===attacker){
+        delete d.barrierOwner;delete d.barrier;
+        record(null,d.name+' · барьер снят',0,'shield-break',null,{uid:d.uid});
+      }
       if(kind!=='memo'&&attacker.attackTargets?.size&&attacker.eq?.smithTriggered)
         attacker.eq.smithTriggered=false;
       const tribDamage=attacker.tribAttackDamage||0;attacker.tribAttackDamage=0;
@@ -3222,6 +3597,7 @@
         const previous=recipient.buffs.find(b=>b.key==='weltWeightless'&&b.expires>=recipient.turn);
         buff(recipient,welt.id,'weltWeightless',{damage:Math.min(1,(previous?.values.damage||0)+.1)},2);
       }
+      if(hasAttackTargets&&kind!=='memo')coneEnergy(attacker,'attack');
       if(attacker.id==='1106'&&hasAttackTargets&&targets.some(index=>debuffCount(index)>0))energy(attacker,params(attacker.id,'04')[0]);
       if(attacker.id==='8001'&&attacker.s.eidolon>=2)heal(attacker,stat(attacker).atk*.05*targets.length);
       const hy=find('1409');if(hy?.s.eidolon>=1&&hy.rainUntil>hy.turn)heal(attacker,stat(hy).hp*.08,hy);
@@ -3244,7 +3620,7 @@
       attacker.attackMarked=attacker.actionKey;attacker.attackKindMarked=kind;if(kind!=='memo')attacker.lastHeroAttackKey=attacker.actionKey;
       yukongAction(attacker);
       const h=find('1215');if(h&&h.burden!==undefined&&targets.includes(h.burden)&&(['basic','skill','ultimate'].includes(kind)||isUltimate)){
-        h.burdenHits=(h.burdenHits||0)+1;if(h.burdenHits%2===0){gainSP();h.burdenRefunds++;energy(h,2);buff(attacker,h.id,'hanyaTrace',{atk:.1},1);record(h,'Ноша · возврат SP '+h.burdenRefunds+'/2');if(h.burdenRefunds>=2)h.burden=undefined;}
+        h.burdenHits=(h.burdenHits||0)+1;if(h.burdenHits%2===0){gainSP(1,'refund',h);h.burdenRefunds++;energy(h,2);buff(attacker,h.id,'hanyaTrace',{atk:.1},1);record(h,'Ноша · возврат SP '+h.burdenRefunds+'/2');if(h.burdenRefunds>=2)h.burden=undefined;}
       }
       if(kind!=='memo')cerydraAction(attacker,kind);const swan=find('1307');if(swan?.s.novaflare&&attacker===swan&&hasAttackTargets){
         for(const i of targets.filter(index=>allTargets().includes(index))){
@@ -3256,10 +3632,10 @@
       const dhpt=find('1414');if(kind!=='memo'&&dhpt?.bondmate===attacker.id){energy(dhpt,6);if(dragon.active)dragon.distance=Math.max(0,dragon.distance-1500);}
       superBreak(attacker);
       const gallagher=find('1301');if(gallagher&&targets.some(i=>dummies[i].besottedUntil>dummies[i].turn)){const amount=params('1301','04')[1];for(const a of attacker===gallagher&&attacker.gallagherEnhanced?actors:[attacker])heal(a,amount,gallagher);}
-      if(attacker.id==='1206'&&maxToughness&&dummies.some(d=>d.toughness===0)&&['basic','skill'].includes(kind))attacker.distance=Math.max(0,attacker.distance-1500);
+      if(attacker.id==='1206'&&dummies.some(d=>d.maxToughness&&d.toughness===0)&&['basic','skill'].includes(kind))attacker.distance=Math.max(0,attacker.distance-1500);
       if(hasAttackTargets)hysiApply(targets.filter(i=>allTargets().includes(i)));
       const fugue=find('1225');if(hasFoxPrayer(attacker,fugue))for(const i of targets)if(chanceOf('fugue-defense',effectChance(fugue,1,i))){applyDefenseDebuff(fugue,i,'fugueDefUntil',2);}
-      const herta=find('1401');if(herta){for(const i of targets)interpret(i);const two=actors.filter(a=>data.characters[a.id].path==='Mage').length>=2;energy(herta,3*Math.min(5,Math.max(two?3:0,targets.length))/stat(herta).energyRegen);if(two){const i=targets.reduce((a,b)=>(dummies[a].interpret||0)>=(dummies[b].interpret||0)?a:b,targets[0]);interpret(i,data.characters[attacker.id].path==='Mage'?3:1);}}
+      const herta=find('1401');if(herta){for(const i of targets)interpret(i);const two=actors.filter(a=>data.characters[a.id].path==='Mage').length>=2;energy(herta,3*Math.min(5,Math.max(two?3:0,targets.length)),'fixed');if(two){const i=targets.reduce((a,b)=>(dummies[a].interpret||0)>=(dummies[b].interpret||0)?a:b,targets[0]);interpret(i,data.characters[attacker.id].path==='Mage'?3:1);}}
       const trib=find('1403');if(trib){if(attacker!==trib)energy(trib,targets.length*1.5);if(trib.tribZoneUntil>trib.turn){const target=targets.reduce((best,i)=>dummies[i].hp>dummies[best].hp?i:best,targets[0]),baseDamage=stat(trib).hp*params(trib.id,'03')[2]*targets.length*(trib.ode==='tribbie'&&attacker===trib&&wasFollow?2:1)*(trib.s.eidolon>=2?1.2:1);for(let n=0;n<(trib.s.eidolon>=2?2:1);n++)hit(trib,0,[target],'Зона Трибби · дополнительный урон',{kind:'additional',baseDamage});if(trib.s.eidolon>=1&&attacker!==trib&&tribDamage>0)trueHit(trib,tribDamage*.24,[target],'Трибби E1 · истинный урон');}}
       const wolf=find('1006');
       if(hasAttackTargets&&wolf&&!wolf.defeated&&(attacker===wolf||wolf.s.novaflare&&wolf.s.eidolon>=2))
@@ -3312,7 +3688,7 @@
         hit(archer,params(archer.id,'04')[0],[target],'Арчер · бонус-атака',{followup:true,toughness:10});afterAttack(archer,false,'followup');
       });}
       const moze=find('1223');if(moze?.departed&&targets.includes(moze.prey)&&(attacker!==moze||isUltimate)){const prey=moze.prey;if(moze.s.eidolon>=1)energy(moze,2);hit(moze,params(moze.id,'04')[0],[prey],'Моцзэ · дополнительный урон',{kind:'additional',toughness:0});if(moze.departed){moze.mozeCharge--;moze.mozeSpent++;moze.resource=moze.mozeCharge;if(moze.mozeSpent%3===0)mozeFollow(moze,prey);if(moze.departed&&moze.mozeCharge===0)leavePrey(moze);}}
-      const dh=find('1321');if(dh?.s.eidolon>=1&&attacker.id===dh.partner&&maxToughness){for(const i of targets)if(!dummies[i].dahliaE1){dummies[i].dahliaE1=true;reduceToughness(attacker,i,clamp(maxToughness*.25,10,300)/efficiency(attacker));}superBreak(attacker);}if(dh&&attacker.id===dh.partner&&!dh.dahliaUsed){queueTriggered('dahliaFollow',dh,()=>{if(dh.dahliaUsed)return;dh.dahliaUsed=true;dh.followups++;dh.actionKind='followup';beginAction(dh);if(G)G.followupStart(dh,actors);for(let n=0;n<5+(dh.s.eidolon>=4?5:0);n++){energy(dh,2);hit(dh,params(dh.id,'04')[0],[randomTarget()],'Георгина · бонус-атака',{followup:true,group:true,toughness:3,superRate:2});}if(G)G.followupEnd(dh);if(dh.s.eidolon>=4)for(const d of dummies)d.dahliaVulnUntil=d.turn+2;if(dh.s.eidolon>=6)attacker.distance=Math.max(0,attacker.distance-2000);dh.dahliaFuas=(dh.dahliaFuas||0)+1;if(dh.dahliaFuas%2===1)gainSP();afterAttack(dh,false,'followup');});}
+      const dh=find('1321');if(dh?.s.eidolon>=1&&attacker.id===dh.partner){for(const i of targets)if(dummies[i].maxToughness&&!dummies[i].dahliaE1){dummies[i].dahliaE1=true;reduceToughness(attacker,i,clamp(dummies[i].maxToughness*.25,10,300)/efficiency(attacker));}superBreak(attacker);}if(dh&&attacker.id===dh.partner&&!dh.dahliaUsed){queueTriggered('dahliaFollow',dh,()=>{if(dh.dahliaUsed)return;dh.dahliaUsed=true;dh.followups++;dh.actionKind='followup';beginAction(dh);if(G)G.followupStart(dh,actors);for(let n=0;n<5+(dh.s.eidolon>=4?5:0);n++){energy(dh,2);hit(dh,params(dh.id,'04')[0],[randomTarget()],'Георгина · бонус-атака',{followup:true,group:true,toughness:3,superRate:2});}if(G)G.followupEnd(dh);if(dh.s.eidolon>=4)for(const d of dummies)d.dahliaVulnUntil=d.turn+2;if(dh.s.eidolon>=6)attacker.distance=Math.max(0,attacker.distance-2000);dh.dahliaFuas=(dh.dahliaFuas||0)+1;if(dh.dahliaFuas%2===1)gainSP();afterAttack(dh,false,'followup');});}
       const x=find('1214'),karmaCap=x?.s.eidolon>=6?6:8;if(x&&x.karma>=karmaCap&&!x.xueyiActing){queueTriggered('xueyiFollow',x,()=>{if(x.xueyiActing||x.karma<karmaCap)return;x.xueyiActing=true;x.karma=Math.min(6,x.karma-karmaCap);x.followups++;beginAction(x);if(G)G.followupStart(x,actors);for(let n=0;n<3;n++)hit(x,params(x.id,'04')[1],[randomTarget()],'Сюэи · бонус-атака',{followup:true,group:true,toughness:5,bonus:x.s.eidolon>=1?.4:0});if(x.s.eidolon>=2)heal(x,stat(x).hp*.05);energy(x,6);if(G)G.followupEnd(x);afterAttack(x,false,'followup');x.xueyiActing=false;});}
       const hm=find('1003');if(hm&&hm.himekoCharges>=3&&!hm.himekoActing){queueTriggered('himekoFollow',hm,()=>{if(hm.himekoActing||hm.himekoCharges<3)return;hm.himekoActing=true;hm.himekoCharges-=3;hm.followups++;beginAction(hm);if(hm.s.eidolon>=1)buff(hm,hm.id,'himekoE1',{speedPct:.2},2);hit(hm,params('1003','04')[0],allTargets(),'Химеко · бонус-атака',{followup:true,toughness:10});energy(hm,10);himekoBurn(hm,allTargets());afterAttack(hm,false,'followup');hm.himekoActing=false;});}
       if(fx&&!fx.defeated&&attacker!==fx&&hasAttackTargets&&fx.fuaReady&&allTargets().length){fx.fuaReady=false;feixiaoFollow(fx,allTargets().includes(targets[0])?targets[0]:randomTarget());}
@@ -3349,6 +3725,11 @@
     }
     function ult(actor){
       beginAction(actor);
+      if(scenario.audit&&resourceRules.alternate[actor.id]){
+        const cost=actor.id==='1407'?actor.resource:resourceRules.threshold(actor);
+        record(actor,'Расход особого ресурса · сверхспособность',0,'resource-use',null,
+          {recipient:actor.id,before:actor.resource,cost,after:Math.max(0,actor.resource-cost)});
+      }
       actor.ultimateKey=actor.actionKey;if(['1415','1506'].includes(actor.id)){actor.ults++;finalUlt(actor);return;}if(actor.id==='1014'){actor.kingUltActive=actor.kingUlt;actor.kingUlt=false;}const p=params(actor.id,'03'),all=dummies.map((_,i)=>i);actor.ults++;
       if(actor===aeon){aeonUlt(actor);return;}
       if(actor.id==='1308'){
@@ -3371,7 +3752,7 @@
         for(const d of dummies)d.knots=0;
         afterAttack(actor,true);actor.acheronUlting=false;return;
       }
-      if(actor.id==='1221'){actor.energy-=120;energy(actor,5);actor.parry=true;actor.parryAt=eventSerial;for(const d of dummies)d.tauntUntil=d.turn+1;debuffApplied(actor);record(actor,'Юньли · Блок');return;}
+      if(actor.id==='1221'){useEnergy(actor,120);energy(actor,5,'ultimate');actor.parry=true;actor.parryAt=eventSerial;for(const d of dummies)d.tauntUntil=d.turn+1;debuffApplied(actor);record(actor,'Юньли · Блок');return;}
       if(actor.id==='1220')huohuoHeal(actor);
       if(actor.id==='1220'){
         actor.resource-=6;
@@ -3388,7 +3769,7 @@
         afterAttack(actor,true);
         return;
       }
-      actor.energy=actor.id==='1014'?Math.max(0,actor.energy-360):(actor.id==='1507'||actor.id==='1512'&&actor.fever&&actor.s.eidolon>=6)?Math.max(0,actor.energy-data.characters[actor.id].max_sp):0;energy(actor,5);huohuoHeal(actor);
+      useEnergy(actor,data.characters[actor.id].max_sp);energy(actor,5,'ultimate');huohuoHeal(actor);
       if(actor===ellen){
         ensureMark();
         const marked=allTargets().filter(i=>dummies[i].biteMark);
@@ -3432,17 +3813,17 @@
       else if(actor.id==='1112'){numby.enhanced=p[3]+(actor.s.eidolon>=6?1:0);record(actor,'Счетовод · Поразительный рост');}
       else if(actor.id==='1209'){buff(actor,actor.id,'yanUlt',{crit:p[0],critDamage:actor.soulUntil>=actor.turn?p[1]:0},1);hit(actor,p[2],[enemyFor(actor)],'Ульта Яньцина',{toughness:30});afterAttack(actor,true);}
       else if(actor.id==='1213'){ilHits(actor,[.3,.3,.4],p[0],p[1],false,true);actor.squama=Math.min(p[3]+(actor.s.exEidolon?1:0),(actor.squama||0)+p[2]+(actor.s.eidolon>=2?1:0));if(actor.s.eidolon>=2)actor.distance=0;actor.resource=actor.squama;afterAttack(actor,true);}
-      else if(actor.id==='1217'){if(actor.s.novaflare)huohuoProvision(actor,params(actor.id,'04')[0]);for(const a of actors)if(a!==actor){const max=data.characters[a.id].max_sp;energy(a,max*p[0]/stat(a).energyRegen);buff(a,actor.id,'huohuoUlt',{atk:p[1]+(actor.s.novaflare&&max>=160?.24:0)},p[2]);assist(a,actor);}record(actor,'Хохо · энергия и ATK команды');}
+      else if(actor.id==='1217'){if(actor.s.novaflare)huohuoProvision(actor,params(actor.id,'04')[0]);for(const a of actors)if(a!==actor){const max=data.characters[a.id].max_sp;energy(a,max*p[0],'ally-percent',actor);buff(a,actor.id,'huohuoUlt',{atk:p[1]+(actor.s.novaflare&&max>=160?.24:0)},p[2]);assist(a,actor);}record(actor,'Хохо · энергия и ATK команды');}
       else if(actor.id==='1218'){const max=Math.max(0,...dummies.map(d=>d.ashenBurn?d.ashStacks||0:0));for(const d of dummies)if(max){d.ashStacks=max;setDot(d,'ashenBurn',{owner:actor.id,expires:d.turn+2,coefficient:params('1218','04')[5]+(actor.s.eidolon>=2?3:0)});}actor.jiaoZoneUntil=actor.turn+p[3];actor.jiaoTriggers=0;hit(actor,p[0],all,'Ульта Цзяоцю');ash(actor,all);afterAttack(actor,true);}
       else if(actor.id==='1304'){actor.blindBet=Math.min(10,(actor.blindBet||0)+1+pick('aventurine-bet',p[0]));actor.resource=actor.blindBet;dummies[0].panicUntil=dummies[0].turn+p[3];debuffApplied(actor);hit(actor,0,[0],'Ульта Авантюрина',{baseDamage:stat(actor).def*p[1]});if(actor.s.eidolon>=1)aventShield(actor,...params('1304','02').slice(0,2));afterAttack(actor,true);}
-      else if(actor.id==='1313'){const target=focusFor(actor);actor.beatified=target.id;actor.beatifiedUntil=actor.turn+p[2];actor.beatifiedCD=stat(actor).critDamage*p[1]+p[3];if(actor.s.eidolon>=2&&actor.ults===1){gainSP();gainSP();}if(actor.s.eidolon>=6)sundayCrit(target,actor);energy(target,Math.max(40,data.characters[target.id].max_sp*p[0])/stat(target).energyRegen);targetedRelics(actor,target);assist(target,actor);record(actor,'Блаженный → '+data.characters[target.id].name);}
+      else if(actor.id==='1313'){const target=focusFor(actor);actor.beatified=target.id;actor.beatifiedUntil=actor.turn+p[2];actor.beatifiedCD=stat(actor).critDamage*p[1]+p[3];if(actor.s.eidolon>=2&&actor.ults===1){gainSP();gainSP();}if(actor.s.eidolon>=6)sundayCrit(target,actor);energy(target,Math.max(40,data.characters[target.id].max_sp*p[0]),'ally-percent',actor);targetedRelics(actor,target);assist(target,actor);record(actor,'Блаженный → '+data.characters[target.id].name);}
       else if(actor.id==='1314'){if(actor.s.eidolon>=4)buff(actor,actor.id,'jadeE4',{},3);hit(actor,p[2],all,'Ульта Яшмы');actor.jadeEnhanced=p[1];afterAttack(actor,true);}
       else if(actor.id==='1004'&&actor.s.novaflare)weltNovaUltimate(actor,p);
       else if(actor.id==='1004'){
         for(const i of allTargets())if(chanceOf('welt-vulnerability',effectChance(actor,1,i))){dummies[i].weltVulnUntil=dummies[i].turn+2;debuffApplied(actor,i);}
         for(const share of [.1,.9]){
           const targets=allTargets(),slowedTargets=targets.filter(slowed);
-          for(const i of targets)hit(actor,p[0]*share,[i],'Ульта Вельта',{bonus:maxToughness&&dummies[i].toughness===0?.2:0,toughness:20*share});
+          for(const i of targets)hit(actor,p[0]*share,[i],'Ульта Вельта',{bonus:dummies[i].maxToughness&&dummies[i].toughness===0?.2:0,toughness:20*share});
           weltTalent(actor,slowedTargets);
         }
         for(const i of allTargets())if(chanceOf('welt-imprison',effectChance(actor,p[2],i,'imprisonment'))){const d=dummies[i];d.imprisonedUntil=d.turn+1;d.distance+=10000*p[1];debuffApplied(actor,i);}
@@ -3453,13 +3834,13 @@
         else{jingliuE1(actor);const s=jingliuSnapshot(actor);hit(actor,p[0],[0],'Ульта Цзинлю',{statSnapshot:s,bonus:enhanced?.2:0});if(all.length>1)hit(actor,p[2],all.slice(1,3),'Ульта Цзинлю · соседние цели',{statSnapshot:s,bonus:enhanced?.2:0});jingliuSingleTarget(actor,s);}if(actor.s.eidolon>=2)actor.jingliuE2=true;jingliuGain(actor,p[1]);afterAttack(actor,true);settleHP();}
       else if(actor.id==='1303'){actor.meiUltUntil=actor.turn+p[1]+(actor.s.eidolon>=6?1:0);for(const a of actors)assist(a,actor);record(actor,'Зона Жуань Мэй · пробитие RES');}
       else if(actor.id==='1309'){actor.e6Hits=0;actor.concertoATK=stat(actor).atk*p[0]+p[2];actor.concertoUntil=now+10000/p[1];for(const a of actors){if(a!==actor)a.distance=0;assist(a,actor);}record(actor,'Концерт · продвижение команды и отсчёт SPD 90');}
-      else if(actor.id==='1306'){const recovered=(actor.s.novaflare?6:p[1])+(actor.s.eidolon>=4?1:0);if(actor.s.novaflare)actor.spReserve=Math.min(10,(actor.spReserve||0)+Math.max(0,sp+recovered-maxSP));gainSP(recovered);for(const a of actors){buff(a,actor.id,'cipher',{cipher:1},(actor.s.novaflare?3:p[3]+(actor.s.eidolon>=1?1:0)));assist(a,actor);}if(actor.s.eidolon>=6){const donor=actors.find(a=>a.buffs.some(b=>b.key==='sparkleSkill'&&b.expires>=a.turn));const shared=donor?.buffs.find(b=>b.key==='sparkleSkill'&&b.expires>=donor.turn);if(shared)sparkleSkillBuff(actor,donor,shared.values.critDamage,Math.max(1,shared.expires-donor.turn));}record(actor,'Искорка · +'+recovered+' SP и Шифр');}
+      else if(actor.id==='1306'){const recovered=(actor.s.novaflare?6:p[1])+(actor.s.eidolon>=4?1:0);const overflow=gainSP(recovered,'ultimate',actor);if(actor.s.novaflare)actor.spReserve=Math.min(p[4],(actor.spReserve||0)+overflow);for(const a of actors){buff(a,actor.id,'cipher',{cipher:1},(actor.s.novaflare?3:p[3]+(actor.s.eidolon>=1?1:0)));assist(a,actor);}if(actor.s.eidolon>=6){const donor=actors.find(a=>a.buffs.some(b=>b.key==='sparkleSkill'&&b.expires>=a.turn));const shared=donor?.buffs.find(b=>b.key==='sparkleSkill'&&b.expires>=donor.turn);if(shared)sparkleSkillBuff(actor,donor,shared.values.critDamage,Math.max(1,shared.expires-donor.turn));}record(actor,'Искорка · +'+recovered+' SP и Шифр');}
       else if(actor.id==='1203'){for(const i of all)dispelEnemy(actor,i);hit(actor,p[0],all,'Ульта Лочи');if(actor.s.eidolon>=6){for(const d of dummies)d.luochaResUntil=d.turn+2;debuffApplied(actor);}luochaFlower(actor);afterAttack(actor,true);}
       else if(actor.id==='1211'){if(actor.s.eidolon>=2)buff(actor,actor.id,'bailuE2',{healing:.15},2);for(const a of livingAllies()){a.vigorUntil=a.vigorUntil>a.turn?a.vigorUntil+1:a.turn+p[2];a.vigorHeals=params(actor.id,'04')[4]+1;heal(a,stat(actor).hp*p[0]+p[1],actor);assist(a,actor);}record(actor,'Ульта Байлу · лечение и Бодрость');}
       else if(actor.id==='1104'){const shield=(stat(actor).def*p[0]+p[2])*shieldScale(actor);for(const a of actors){giveShield(a,'shield',{amount:shield,expires:a.turn+p[1],source:actor.id});finalHealing(a,actor);assist(a,actor);}record(actor,'Щит Гепарда · '+shield.toFixed(2));}
       else if(actor.id==='1208'){hit(actor,0,all,'Ульта Фу Сюань',{baseDamage:stat(actor).hp*p[0]+(actor.s.eidolon>=6?2*Math.min(actor.matrixLoss||0,stat(actor).hp*1.2):0)});actor.matrixLoss=0;actor.reversals=Math.min(2,(actor.reversals||0)+1);for(const a of actors)if(a!==actor){heal(a,stat(actor).hp*.05+133,actor);assist(a,actor);}afterAttack(actor,true);settleHP();}
       else if(actor.id==='1101'){const cd=stat(actor).critDamage;for(const target of actors){buff(target,actor.id,'bronyaUlt',{atk:p[0],critDamage:p[1]*cd+p[2]},p[3]);assist(target,actor);}record(actor,'Ульта Брони · баф команды');}
-      else if(actor.id==='1202'){const target=focusFor(actor);energy(target,(p[0]+(actor.s.eidolon>=6?10:0))/stat(target).energyRegen);buff(target,actor.id,'tingyunUlt',{damage:p[2]},p[1]);targetedRelics(actor,target);assist(target,actor);record(actor,'Ульта Тинъюнь → '+data.characters[target.id].name);}
+      else if(actor.id==='1202'){const target=focusFor(actor);energy(target,(p[0]+(actor.s.eidolon>=6?10:0)),'ally-fixed',actor);buff(target,actor.id,'tingyunUlt',{damage:p[2]},p[1]);targetedRelics(actor,target);assist(target,actor);record(actor,'Ульта Тинъюнь → '+data.characters[target.id].name);}
       else if(actor.id==='1009'){if(actor.s.eidolon>=2)actor.keepCharges=true;for(const target of actors){buff(target,actor.id,'astaUlt',{speed:p[0]},p[1]);assist(target,actor);}record(actor,'Ульта Асты · скорость');}
       else if(actor.id==='1106'){hit(actor,p[3],all,'Ульта Пелы',{pelaTrace:true});for(const i of allTargets())if(chanceOf('pela-exposed',effectChance(actor,p[0],i)))applyDefenseDebuff(actor,i,'exposed',p[2]);record(actor,'Ослабление DEF');afterAttack(actor,true);}
       else if(actor.id==='1102'){
@@ -3522,7 +3903,7 @@
     function runUlts(){if(!entryReady||enemyActionDepth||extraActionDepth||settlingFinal||find('1102')?.seeleExtraActive)return;settleFinal();if(extraTurns.length&&!novaUltimateWindow)return;if(boss){settleEncounter();if(boss.result!=='timeout')return;}if(find('1102')?.seeleExtraPending&&!form.active)return;
       settleFinal();if(form.active||find('1102')?.seeleExtraPending)return;
       let fired=true,guard=0;
-while(fired){fired=false;for(const actor of [...actors].sort((a,b)=>(models[b.id].role==='support')-(models[a.id].role==='support'))){if(form.active)break;if(actor.defeated||controlled(actor))continue;if(actor.id==='1507'&&actor.rageUntil>now&&actor.energy<data.characters[actor.id].max_sp)continue;if(actor.id==='1310'&&actor.combustionUntil>now)continue;if(actor.id==='1317'&&actor.ink>0)continue;if(actor.id==='1221'&&actor.parry)continue;if(['1313','1512'].includes(actor.id)&&actors.length===1)continue;if(actor.id==='1503'&&focusFor(actor)===actor)continue;if(actor.id==='1309'&&actor.concertoUntil>now)continue;if(actor.id==='1105'&&actors.every(a=>a.currentHP>=stat(a).hp*.7))continue;const ready=actor===aeon?actor.resource>=8:actor.id==='1415'?actor.resource>=(actor.ripple?12:24):actor.id==='1506'?actor.resource>=60&&!actor.godmode:actor.id==='1407'?actor.resource>=34000&&!memo('1407').active:actor.id==='1408'?actor.resource>=12:actor.id==='1220'?actor.resource>=6:actor.id==='1308'?actor.resource>=9:actor.energy+1e-8>=(actor.id==='1221'?120:data.characters[actor.id].max_sp);if(ready&&!waitForUltimate(actor)){if(guard++>=100)timeline.limit('ultimates',100);const previous=actor.actionKind;actor.actionKind='ultimate';if(G)G.beforeUltimate(actor);ult(actor);if(G)G.afterUltimate(actor);afterUlt(actor);melody(actor);linkAfterUlt(actor);actor.actionKind=previous;fired=true;settleFinal();if(extraTurns.length&&!novaUltimateWindow)return;if(boss){settleEncounter();if(boss.result!=='timeout')return;}if(find('1102')?.seeleExtraPending)return;}}}
+while(fired){fired=false;for(const actor of [...actors].sort((a,b)=>(models[b.id].role==='support')-(models[a.id].role==='support'))){if(form.active)break;if(actor.defeated||controlled(actor))continue;if(actor.id==='1507'&&actor.rageUntil>now&&actor.energy<data.characters[actor.id].max_sp)continue;if(actor.id==='1310'&&actor.combustionUntil>now)continue;if(actor.id==='1317'&&actor.ink>0)continue;if(actor.id==='1221'&&actor.parry)continue;if(['1313','1512'].includes(actor.id)&&actors.length===1)continue;if(actor.id==='1503'&&focusFor(actor)===actor)continue;if(actor.id==='1309'&&actor.concertoUntil>now)continue;if(actor.id==='1105'&&actors.every(a=>a.currentHP>=stat(a).hp*.7))continue;if(readyToUlt(actor)&&!waitForUltimate(actor)){if(guard++>=100)timeline.limit('ultimates',100);const previous=actor.actionKind;actor.actionKind='ultimate';if(G)G.beforeUltimate(actor);ult(actor);if(G)G.afterUltimate(actor);afterUlt(actor);melody(actor);linkAfterUlt(actor);actor.actionKind=previous;fired=true;settleFinal();if(extraTurns.length&&!novaUltimateWindow)return;if(boss){settleEncounter();if(boss.result!=='timeout')return;}if(find('1102')?.seeleExtraPending)return;}}}
 
     }
     function castRegularSkill(actor,opening=false){const target=focusFor(actor),p=params(actor.id,'02');
@@ -3534,7 +3915,7 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
         else if(actor===astra)astraSkill(actor);
         else if(actor.id==='1221'){heal(actor,stat(actor).atk*p[2]+p[3]);hit(actor,p[0],[0],'Навык Юньли');if(dummies.length>1)hit(actor,p[1],allTargets().slice(1,3),'Навык Юньли · соседние цели');afterAttack(actor);}
         else if(actor.id==='1222'){hit(actor,p[0],allTargets(),'Навык Линша');for(const a of livingAllies())heal(a,stat(actor).atk*p[1]+p[2],actor);if(!fuyuan.actions)fuyuan.distance=10000;fuyuan.actions=Math.min(5,fuyuan.actions+3);actor.fuyuanActive=true;actor.lastHPSeen=hpLossSerial;fuyuan.distance=Math.max(0,fuyuan.distance-2000);afterAttack(actor);}
-        else if(actor.id==='1225'){actor.fugueUntil=actor.turn+3;actor.prayer=target.id;if(!actor.fugueFirst){actor.fugueFirst=true;gainSP();}targetedRelics(actor,target);assist(target,actor);record(actor,'Фуга · Молитва лисы');}
+        else if(actor.id==='1225'){actor.fugueUntil=actor.turn+3;actor.prayer=target.id;if(!actor.fugueFirst){actor.fugueFirst=true;gainSP(1,'refund',actor);}targetedRelics(actor,target);assist(target,actor);record(actor,'Фуга · Молитва лисы');}
         else if(actor.id==='1307'){
           const main=enemyFor(actor),adjacent=allTargets().filter(i=>Math.abs(i-main)===1);
           hit(actor,p[0],[main],'Навык Чёрного Лебедя',{toughness:20});
@@ -3559,10 +3940,10 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
         else if(actor.id==='1217'){const patient=[...actors].filter(a=>!a.defeated&&!a.departed).sort((a,b)=>a.currentHP/stat(a).hp-b.currentHP/stat(b).hp)[0],i=actors.indexOf(patient);cleanse(patient,actor);heal(patient,stat(actor).hp*p[0]+p[1],actor);assist(patient,actor);for(const n of [i-1,i+1].filter(n=>n>=0&&n<actors.length)){heal(actors[n],stat(actor).hp*p[2]+p[3],actor);assist(actors[n],actor);}huohuoProvision(actor,params(actor.id,'04')[0]);}
         else if(actor.id==='1218'){hit(actor,p[0],[0],'Навык Цзяоцю');const adjacent=[1,2].filter(i=>allTargets().includes(i));if(adjacent.length)hit(actor,p[1],adjacent,'Навык Цзяоцю · соседние цели');const struck=allTargets().filter(i=>i===0||adjacent.includes(i));ash(actor,struck);if(struck.includes(0))ash(actor,[0],p[2],false);afterAttack(actor);}
         else if(actor.id==='1304'){aventShield(actor,p[0],p[1]);for(const a of actors)assist(a,actor);}
-        else if(actor.id==='1313'){cleanse(target,actor);const summoned=Boolean(memo(target.id)?.active)||target.id==='1204'||target.id==='1112'||(target.id==='1222'&&fuyuan.actions>0)||(target.id==='1414'&&dragon.active);buff(target,actor.id,'sundaySkill',{damage:p[1]+(summoned?p[3]:0)},p[2]);sundayCrit(target,actor);if(actor.s.eidolon>=1)buff(target,actor.id,'sundayDef',{},2);if(data.characters[target.id].path!=='Shaman'&&target!==actor&&!actor.buffs.some(b=>b.key==='summerGuest'&&b.expires>=actor.turn)){target.distance=0;if(target.id==='1204'&&lord)lord.distance=0;if(target.id==='1112'&&numby)numby.distance=0;if(target.id==='1222'&&fuyuan.actions>0)fuyuan.distance=0;if(target.id==='1414'&&dragon.active)dragon.distance=0;const spirit=memo(target.id);if(spirit?.active&&memoSpeed(spirit)>0)spirit.distance=0;}if(actor.beatified===target.id&&actor.beatifiedUntil>actor.turn)gainSP();targetedRelics(actor,target);assist(target,actor);record(actor,'Воскресенье · продвижение → '+data.characters[target.id].name);}
+        else if(actor.id==='1313'){cleanse(target,actor);const summoned=Boolean(memo(target.id)?.active)||target.id==='1204'||target.id==='1112'||(target.id==='1222'&&fuyuan.actions>0)||(target.id==='1414'&&dragon.active);buff(target,actor.id,'sundaySkill',{damage:p[1]+(summoned?p[3]:0)},p[2]);sundayCrit(target,actor);if(actor.s.eidolon>=1)buff(target,actor.id,'sundayDef',{},2);if(data.characters[target.id].path!=='Shaman'&&target!==actor&&!actor.buffs.some(b=>b.key==='summerGuest'&&b.expires>=actor.turn)){target.distance=0;if(target.id==='1204'&&lord)lord.distance=0;if(target.id==='1112'&&numby)numby.distance=0;if(target.id==='1222'&&fuyuan.actions>0)fuyuan.distance=0;if(target.id==='1414'&&dragon.active)dragon.distance=0;const spirit=memo(target.id);if(spirit?.active&&memoSpeed(spirit)>0)spirit.distance=0;}if(actor.beatified===target.id&&actor.beatifiedUntil>actor.turn)gainSP(1,'refund',actor);targetedRelics(actor,target);assist(target,actor);record(actor,'Воскресенье · продвижение → '+data.characters[target.id].name);}
         else if(actor.id==='1314'){actor.debtor=target.id;actor.debtUntil=actor.turn+p[3];if(target!==actor)buff(target,actor.id,'debtSpeed',{speed:p[0]},100000);targetedRelics(actor,target);assist(target,actor);record(actor,'Сборщик долгов → '+data.characters[target.id].name);}
         else if(actor.id==='1004'&&actor.s.novaflare)weltNovaSkill(actor,p);
-        else if(actor.id==='1004'){const echo=actor.weltEcho>0;if(echo)actor.weltEcho--;for(let n=0;n<3+(actor.s.eidolon>=6?1:0);n++){const i=n?randomTarget():0;hit(actor,p[0],[i],'Навык Вельта · попадание',{bonus:maxToughness&&dummies[i].toughness===0?.2:0});if(chanceOf('welt-slow',effectChance(actor,p[1]+(actor.s.eidolon>=4?.35:0),i))){dummies[i].weltSlowUntil=dummies[i].turn+p[3];debuffApplied(actor);}weltTalent(actor,[i]);if(echo)hit(actor,p[0]*.8,[i],'Вельт E1 · дополнительный урон',{kind:'additional',toughness:0});}afterAttack(actor);}
+        else if(actor.id==='1004'){const echo=actor.weltEcho>0;if(echo)actor.weltEcho--;for(let n=0;n<3+(actor.s.eidolon>=6?1:0);n++){const i=n?randomTarget():0;hit(actor,p[0],[i],'Навык Вельта · попадание',{bonus:dummies[i].maxToughness&&dummies[i].toughness===0?.2:0});if(chanceOf('welt-slow',effectChance(actor,p[1]+(actor.s.eidolon>=4?.35:0),i))){dummies[i].weltSlowUntil=dummies[i].turn+p[3];debuffApplied(actor);}weltTalent(actor,[i]);if(echo)hit(actor,p[0]*.8,[i],'Вельт E1 · дополнительный урон',{kind:'additional',toughness:0});}afterAttack(actor);}
         else if(actor.id==='1302'){hit(actor,p[0],allTargets(),'Навык Аргенти');argentiTalent(actor,dummies.length);afterAttack(actor);}
         else if(actor.id==='1212'){if(actor.s.novaflare){jingliuNovaAttack(actor,p[0],0,'Непостижимая Зарница');energy(actor,15);}
           else hit(actor,p[0],[0],'Непостижимая Зарница');
@@ -3574,7 +3955,7 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
         else if(actor.id==='1211'){const patient=[...actors].sort((a,b)=>a.currentHP/stat(a).hp-b.currentHP/stat(b).hp)[0],amount=stat(actor).hp*p[0]+p[1];targetedRelics(actor,patient);bailuSkillHeal(actor,patient,amount);assist(patient,actor);for(let n=1;n<=p[3];n++){const other=actors[pick('bailu-bounce',actors.length)];bailuSkillHeal(actor,other,amount*Math.pow(1-p[2],n));assist(other,actor);}record(actor,'Навык Байлу · лечение с отскоками');}
         else if(actor.id==='1104'){hit(actor,p[0],[0],'Навык Гепарда');if(chanceOf('gepard-freeze',effectChance(actor,p[1]+(actor.s.eidolon>=1?.35:0),0,'freeze'))){dummies[0].freeze={owner:actor.id,coefficient:p[3]};debuffApplied(actor);record(actor,'Заморозка');}afterAttack(actor);}
         else if(actor.id==='1208'){actor.matrixCCUsed=false;const active=actor.matrixUntil>actor.turn,before=actors.map(a=>stat(a).hp);if(actor.matrixWasActive)energy(actor,20);const hp=stat(actor).hp-(active?actor.matrixHP:0);actor.matrixHP=hp*p[3];actor.matrixUntil=actor.turn+p[2];for(const [i,a] of actors.entries()){addHP(a,Math.max(0,stat(a).hp-before[i]));assist(a,actor);}record(actor,'Матрица предвидения · HP и крит. шанс');}
-        else if(actor.id==='1101'){cleanse(target,actor);if(actor.s.eidolon>=1&&actor.turn>=(actor.bronyaRefundReady||0)&&chanceOf('bronya-refund',.5)){gainSP();actor.bronyaRefundReady=actor.turn+2;}if(actor.s.eidolon>=2)target.bronyaSpeedPending=true;buff(target,actor.id,'bronyaSkill',{damage:p[0]},p[2]+(actor.s.eidolon>=6?1:0));if(target!==actor)target.distance=0;targetedRelics(actor,target);assist(target,actor);record(actor,'Навык Брони → '+data.characters[target.id].name);}
+        else if(actor.id==='1101'){cleanse(target,actor);if(actor.s.eidolon>=1&&actor.turn>=(actor.bronyaRefundReady||0)&&chanceOf('bronya-refund',.5)){gainSP(1,'refund',actor);actor.bronyaRefundReady=actor.turn+2;}if(actor.s.eidolon>=2)target.bronyaSpeedPending=true;buff(target,actor.id,'bronyaSkill',{damage:p[0]},p[2]+(actor.s.eidolon>=6?1:0));if(target!==actor)target.distance=0;targetedRelics(actor,target);assist(target,actor);record(actor,'Навык Брони → '+data.characters[target.id].name);}
         else if(actor.id==='1202'){const flat=Math.min(target.s.baseAtk*p[1],stat(actor).atk*p[3]);const previous=blessedAlly(actor);if(previous&&previous!==target)previous.buffs=previous.buffs.filter(effect=>effect.source!==actor.id||effect.key!=='benediction');buff(target,actor.id,'benediction',{flatAtk:flat},p[2]);actor.blessing={target:target.id,expires:target.turn+p[2]};buff(actor,actor.id,'tySpeed',{speedPct:.2},1);targetedRelics(actor,target);if(target!==actor)assist(target,actor);record(actor,'Благословение → '+data.characters[target.id].name);}
         else if(actor.id==='1106'){dispelEnemy(actor,0);hit(actor,p[0],[0],'Навык Пелы',{pelaTrace:true});if(actor.s.eidolon>=4&&chanceOf('pela-e4',effectChance(actor,1,0))){dummies[0].pelaIceUntil=dummies[0].turn+2;debuffApplied(actor);}afterAttack(actor);}
         else if(actor.id==='1009'){const struck=new Set([0]);hit(actor,p[0],[0],'Навык Асты · первый удар');for(let n=0;n<4+(actor.s.eidolon>=1?1:0);n++){const index=randomTarget();struck.add(index);hit(actor,p[0],[index],'Навык Асты · отскок');}astaCharge(actor,struck);afterAttack(actor);}
@@ -3607,7 +3988,7 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
           const living=allTargets();
           if(follows&&living.length)ratioFollow(actor,living.includes(index)?index:living[pick('ratio-skill-target',living.length)]);
         }
-        else if(actor.id==='1205'){loseHP(actor,stat(actor).hp*p[0]);buff(actor,actor.id,'hellscape',{damage:p[3]},p[1]-1);actor.bladeUntil=actor.turn+p[1];record(actor,'Адский пейзаж · расход HP');if(G)G.afterSkill(actor);bladeFollow(actor);bladeEnhanced(actor);}
+        else if(actor.id==='1205'){loseHP(actor,stat(actor).hp*p[0]);buff(actor,actor.id,'hellscape',{damage:p[3]},p[1]-1);actor.bladeUntil=actor.turn+p[1];record(actor,'Адский пейзаж · расход HP');if(G)finishSkill(actor);bladeFollow(actor);bladeEnhanced(actor);}
         else if(actor.id==='1002'){
           const enemy=enemyFor(actor),target=dummies[enemy];
           let critical=false;
@@ -3647,6 +4028,7 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
       if(!actor.extraTurnActive){
       actor.matrixWasActive=actor.matrixUntil>actor.turn;
       const q=find('1201');if(q)drawTile(q);actor.turn++;actor.normal++;actor.distance=10000;
+      coneEnergy(actor,'turn');
       if(actor===astra&&actor.syncUntil<=actor.turn)actor.resource=0;
       if(actor===ellen&&actor.s.eidolon>=1)bite(4,'Эллен E1');
       if(ellen)ensureMark();
@@ -3729,10 +4111,10 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
       if(actor.id==='1314'&&actor.debtUntil>actor.turn)useSkill=false;
       actor.actionKind=useSkill?'skill':'basic';
       if(G&&!useSkill)G.beforeBasic(actor);
-      if(useSkill){if(actor.id==='1306'&&actor.s.novaflare&&actor.freeSkill)actor.freeSkill=false;else spendSP();coup(actor,()=>castRegularSkill(actor));castRegularSkill(actor);
+      if(useSkill){if(actor.id==='1306'&&actor.s.novaflare&&actor.freeSkill){actor.freeSkill=false;spendSP('free');}else spendSP();coup(actor,()=>castRegularSkill(actor));castRegularSkill(actor);
       }else{
         if(actor.id==='1205'&&actor.bladeUntil>actor.turn){bladeEnhanced(actor);finishTurn(actor);return;}
-        gainSP();energy(actor,actor.id==='1306'?30:20);const bonus=actor.id==='1202'?.4:actor.id==='1004'&&!actor.s.novaflare&&maxToughness&&dummies[0].toughness===0?.2:0;
+        gainSP(1,'basic',actor);energy(actor,actor.id==='1306'?30:20);const bonus=actor.id==='1202'?.4:actor.id==='1004'&&!actor.s.novaflare&&dummies[0].maxToughness&&dummies[0].toughness===0?.2:0;
         const followup=actor.id==='1112';if(followup)actor.followups++;
         if(actor.id==='1304'&&actor.s.eidolon>=2){dummies[0].avenResUntil=dummies[0].turn+3;debuffApplied(actor);}
         const fugueBasic=actor.id==='1225'&&actor.fugueUntil>actor.turn;
@@ -3764,11 +4146,11 @@ if(G&&actor.id!=='1405')G.beforeSkill(actor);if(!opening&&!['1205','1405'].inclu
         afterAttack(actor);
         if(actor.id==='1405'&&weaknessCount(0)>=5)queueTriggered('anaxaAutomatic',actor,()=>anaxaSkill(actor,0));
       }
-      if(G){if(useSkill&&!['1205','1405'].includes(actor.id))G.afterSkill(actor);else if(!useSkill)G.afterBasic(actor);}finishTurn(actor);
+      if(G){if(useSkill&&!['1205','1405'].includes(actor.id))finishSkill(actor);else if(!useSkill)G.afterBasic(actor);}finishTurn(actor);
     }
 function finishTurn(actor){
       if(actor===ellen){actor.biteAdvances=0;feast();}
-      if(actor.extraTurnActive){sixthAction(actor);cerydraAction(actor);yukongAction(actor);settleHP();settleFinal();runUlts();activeActor=null;turnOwner=null;return;}if(actor.id==='1005'&&actor.s.novaflare)kafkaRecharge(actor);const sparkle=find('1306');if(sparkle?.s.novaflare&&!sparkle.defeated&&sparkle.spReserve>0&&sp<maxSP){const restored=Math.min(sparkle.spReserve,maxSP-sp);sparkle.spReserve-=restored;gainSP(restored);record(sparkle,'Искорка · SP из резерва');}if(actor.bronyaSpeedPending){actor.bronyaSpeedPending=false;buff(actor,'1101','bronyaE2',{speedPct:.3},1);}if(actor.id==='1413'&&actor.actionKind==='skill'&&actor.ode==='evernight')everGain(1);if(actor.id==='1409'&&actor.actionKind==='skill'&&actor.odeSky>0)actor.odeSky--;sixthAction(actor);cerydraAction(actor);yukongAction(actor);settleHP();settleFinal();runUlts();const yk=find('1207');if(yk?.bow>0&&!(actor===yk&&yk.bowAcquiredTurn===yk.turn)){yk.bow--;if(!yk.bow)yk.bowCrit=false;record(yk,'Ревущая тетива · осталось '+yk.bow);}actor.currentHP=Math.min(actor.currentHP,stat(actor).hp);actor.righteous=0;if(actor.s.eidolon<4||actor.id!=='1213'||actor.outroarUntil===actor.turn)actor.outroar=0;endRecipientEffects(actor);actor.debuffs=allyDebuffs(actor).filter(d=>d.expires>actor.turn);activeActor=null;turnOwner=null;}
+      if(actor.extraTurnActive){sixthAction(actor);cerydraAction(actor);yukongAction(actor);settleHP();settleFinal();runUlts();activeActor=null;turnOwner=null;return;}if(actor.id==='1005'&&actor.s.novaflare)kafkaRecharge(actor);const sparkle=find('1306');if(sparkle?.s.novaflare&&!sparkle.defeated&&sparkle.spReserve>0&&sp<maxSP){const restored=Math.min(sparkle.spReserve,maxSP-sp);sparkle.spReserve-=restored;gainSP(restored,'reserve',sparkle);record(sparkle,'Искорка · SP из резерва');}if(actor.bronyaSpeedPending){actor.bronyaSpeedPending=false;buff(actor,'1101','bronyaE2',{speedPct:.3},1);}if(actor.id==='1413'&&actor.actionKind==='skill'&&actor.ode==='evernight')everGain(1);if(actor.id==='1409'&&actor.actionKind==='skill'&&actor.odeSky>0)actor.odeSky--;sixthAction(actor);cerydraAction(actor);yukongAction(actor);settleHP();settleFinal();runUlts();const yk=find('1207');if(yk?.bow>0&&!(actor===yk&&yk.bowAcquiredTurn===yk.turn)){yk.bow--;if(!yk.bow)yk.bowCrit=false;record(yk,'Ревущая тетива · осталось '+yk.bow);}actor.currentHP=Math.min(actor.currentHP,stat(actor).hp);actor.righteous=0;if(actor.s.eidolon<4||actor.id!=='1213'||actor.outroarUntil===actor.turn)actor.outroar=0;endRecipientEffects(actor);actor.debuffs=allyDebuffs(actor).filter(d=>d.expires>actor.turn);activeActor=null;turnOwner=null;}
     // The same modeled ally-targeted ultimates qualify for both team relics.
     const allyUltimates=new Set(['1101','1104','1105','1110','1202','1211','1215','1217','1313','1503','1512','8009','1009','1306','8005','1303','1309']);
     function allyUltimateRelics(actor){
@@ -3784,7 +4166,7 @@ function finishTurn(actor){
       if(scenario.rotation?.actor===actor.id&&scenario.rotation.enemy==='weakest')return targets.reduce((best,index)=>dummies[index].hp<dummies[best].hp?index:best,targets[0])??0;
       return targets[0]??0;
     }
-    function allTargets(){return dummies.map((_,i)=>i).filter(i=>!boss||dummies[i].hp>0);}
+    function allTargets(){return dummies.map((_,i)=>i).filter(i=>!boss||dummies[i].hp>0&&!dummies[i].withdraw);}
     function markDebt(index){
       if(numby.target!==undefined&&numby.target!==index)dummies[numby.target].topazE1=0;
       numby.target=index;
@@ -3795,7 +4177,7 @@ function finishTurn(actor){
       if(targets.length&&!targets.includes(numby.target))markDebt(targets[pick('topaz-debt',targets.length)]);
     }
     function hookTalent(actor,targets){const burned=targets.filter(burning);if(!burned.length)return;hit(actor,params('1109','04')[0],burned,'Талант Хук · дополнительный урон',{kind:'additional'});energy(actor,params('1109','04')[1]);heal(actor,stat(actor).hp*.05);if(actor.s.eidolon>=4){const p=params('1109','02');const adjacent=[...new Set(burned.flatMap(i=>[i-1,i+1]))].filter(i=>i>=0&&i<dummies.length);applyBurn(actor,'hookBurn',adjacent,1,p[3],p[2]+1);}}
-    function bladeEnhanced(actor){actor.actionKind='basic';if(G)G.beforeBasic(actor);const p=actor.s.novaflare?params(actor.id,'08',5):data.character_skills['120508'].params[actor.s.eidolon>=5?6:5];loseHP(actor,stat(actor).hp*p[0]);energy(actor,30);const s=stat(actor);hit(actor,0,[0],'Частокол мечей',{baseDamage:actor.s.novaflare?s.hp*p[1]+(actor.s.eidolon>=1?actor.hpLost*1.5:0):s.atk*p[1]+s.hp*p[3]});if(dummies.length>1)hit(actor,0,allTargets().slice(1,3),'Частокол мечей · соседние цели',{baseDamage:actor.s.novaflare?s.hp*p[2]:s.atk*p[2]+s.hp*p[4]});afterAttack(actor);if(G)G.afterBasic(actor);if(!actor.s.novaflare&&(!maxToughness||dummies.slice(0,3).some(d=>d.toughness===0)))heal(actor,s.hp*.05+100);bladeFollow(actor);}
+    function bladeEnhanced(actor){actor.actionKind='basic';if(G)G.beforeBasic(actor);const p=actor.s.novaflare?params(actor.id,'08',5):data.character_skills['120508'].params[actor.s.eidolon>=5?6:5];loseHP(actor,stat(actor).hp*p[0]);energy(actor,30);const s=stat(actor);hit(actor,0,[0],'Частокол мечей',{baseDamage:actor.s.novaflare?s.hp*p[1]+(actor.s.eidolon>=1?actor.hpLost*1.5:0):s.atk*p[1]+s.hp*p[3]});if(dummies.length>1)hit(actor,0,allTargets().slice(1,3),'Частокол мечей · соседние цели',{baseDamage:actor.s.novaflare?s.hp*p[2]:s.atk*p[2]+s.hp*p[4]});afterAttack(actor);if(G)G.afterBasic(actor);if(!actor.s.novaflare&&(dummies.slice(0,3).some(d=>!d.maxToughness||d.toughness===0)))heal(actor,s.hp*.05+100);bladeFollow(actor);}
     function lordTurn(){const actor=find('1204'),p=params('1204','04'),hits=lord.hits;beginAction(actor);actor.followups++;if(G)G.followupStart(actor,actors);for(let i=0;i<hits;i++){const index=randomTarget();hit(actor,p[1],[index],'Повелитель молний · удар',{followup:true,group:true,extraCritDamage:hits>=6?.25:0});const adjacent=[index-1,index+1].filter(j=>j>=0&&j<dummies.length);if(adjacent.length)hit(actor,p[1]*(p[4]+(actor.s.eidolon>=1?.25:0)),adjacent,'Повелитель молний · соседние цели',{followup:true,group:true,extraCritDamage:hits>=6?.25:0});if(actor.s.eidolon>=4)energy(actor,2);if(actor.s.eidolon>=6)for(const target of [index,...adjacent])dummies[target].jingWeak=Math.min(3,(dummies[target].jingWeak||0)+1);}if(G)G.followupEnd(actor);afterAttack(actor,false,'followup');if(actor.s.eidolon>=2)buff(actor,actor.id,'jingE2',{},2);if(actor.s.eidolon>=6)for(const d of dummies)d.jingWeak=0;lord.hits=3;lord.distance=10000;lord.exUntil=actor.turn+4;runUlts();}
     function numbyTurn(){if(!allTargets().length)return;const actor=find('1112'),enhanced=numby.enhanced>0;beginAction(actor);if(actor.s.eidolon>=4)actor.distance=Math.max(0,actor.distance-2000);numby.acting=true;numby.distance=10000;actor.followups++;hit(actor,params('1112','04')[1]+(enhanced?params('1112','03')[0]:0),[numby.target],enhanced?'Счетовод · усиленная атака':'Счетовод · атака',{followup:true,extraCritDamage:enhanced?params('1112','03')[1]:0});if(enhanced){numby.enhanced--;energy(actor,10);}if(actor.s.eidolon>=2)energy(actor,5);afterAttack(actor,false,'followup');numby.acting=false;if(actor.topazTechniqueEnergy){energy(actor,actor.topazTechniqueEnergy);actor.topazTechniqueEnergy=0;}runUlts();}
     function techniqueHit(a,coefficient,targets=allTargets(),options={}){
@@ -3823,15 +4205,15 @@ function finishTurn(actor){
       beginAction(a);
       if(['1412','1414'].includes(a.id))batchSkill(a,false,true);
       else castRegularSkill(a,true);
-      if(G)G.afterSkill(a);
+      if(G)finishSkill(a);
       a.actionKind=previous;a.openingTarget=oldTarget;
     }
-    function techniqueEffect(step){
+    function techniqueEffect(step,repeatWave=false){
       const a=find(step.id),p=skill(a.id,'07')?.params?.[0]||[];
       const target=find(step.ally)||focusFor(a),all=allTargets();
       if(!all.length)return;
       beginAction(a);a.actionKind='technique';
-      record(a,'Применение техники',0,'technique',null,{wave:boss?.phase||1,recipient:target.id});
+      record(a,repeatWave?'Эффект техники в начале волны':'Применение техники',0,repeatWave?'wave-technique':'technique',null,{wave:boss?.wave||1,recipient:target.id});
       const party=actors.filter(ally=>!ally.defeated);
       switch(a.id){
         case '1001':
@@ -3899,7 +4281,7 @@ function finishTurn(actor){
         case '1112':a.topazTechniqueEnergy=p[0];break;
         case '1201':drawTile(a,p[0]);break;
         case '1202':
-          for(let n=0;n<(step.uses||1);n++)energy(a,p[0]/stat(a).energyRegen);break;
+          for(let n=0;n<(step.uses||1);n++)energy(a,p[0],'fixed-technique');break;
         case '1203':a.flowers=1;luochaFlower(a);break;
         case '1204':lordAdd(a,p[0],0);break;
         case '1205':
@@ -3920,7 +4302,7 @@ function finishTurn(actor){
         case '1211':
           for(const ally of party){ally.vigorUntil=ally.turn+p[0]+1;ally.vigorHeals=params(a.id,'04')[4]+1;}break;
         case '1212':
-          energy(a,p[5]);jingliuGain(a,p[0]);
+          energy(a,p[5],'technique');jingliuGain(a,p[0]);
           techniqueFreeze(a,all,p[1],p[4],a.s.novaflare);break;
         case '1213':
           techniqueHit(a,p[2]);a.squama=(a.squama||0)+p[0];a.resource=a.squama;break;
@@ -3930,7 +4312,7 @@ function finishTurn(actor){
         case '1217':techniqueDebuff(a,all,'huohuoAtkUntil',p[2],p[0]);break;
         case '1218':techniqueHit(a,p[0]);ash(a,allTargets(),p[2]);break;
         case '1220':
-          a.resource=Math.min(12,a.resource+p[3]);
+          if(!repeatWave)a.resource=Math.min(12,a.resource+p[3]);
           techniqueHit(a,p[2],all,{guaranteedCrit:true});break;
         case '1221':
           queueTriggered('yunliTechnique',a,()=>{
@@ -3941,18 +4323,18 @@ function finishTurn(actor){
           fuyuan.actions=params(a.id,'04')[6];fuyuan.distance=10000;a.fuyuanActive=true;
           techniqueDebuff(a,all,'befogUntil',p[0]);break;
         case '1223':techniqueBuff(a,[a],{damage:p[1]},p[2]);break;
-        case '1224':energy(a,p[1]);break;
+        case '1224':energy(a,p[1],'technique');break;
         case '1225':
           a.distance=Math.max(0,a.distance-10000*p[3]);techniqueDebuff(a,all,'fugueDefUntil',p[2],p[1]);break;
         case '1301':
           techniqueDebuff(a,all,'besottedUntil',p[0]);techniqueHit(a,p[1]);break;
-        case '1302':techniqueHit(a,p[1]);energy(a,p[2]);break;
-        case '1303':openingSkill(a,target);energy(a,30);break;
+        case '1302':techniqueHit(a,p[1]);energy(a,p[2],'technique');break;
+        case '1303':openingSkill(a,target);energy(a,30,'technique');break;
         case '1304':
           techniqueBuff(a,party,{def:p[step.outcome??0]},p[3]);break;
         case '1305':techniqueDebuff(a,all,'ratioTechniqueSlowUntil',p[3],p[1]);break;
         case '1306':
-          gainSP(p[0]);if(a.s.novaflare)energy(a,p[1]);break;
+          gainSP(p[0],'technique',a);if(a.s.novaflare)energy(a,p[1],'technique');break;
         case '1307':
           for(const i of all){let chance=p[0],count=0;
             while(count++<64&&chanceOf('technique-arcana',effectChance(a,chance,i))){
@@ -3961,7 +4343,7 @@ function finishTurn(actor){
           }break;
         case '1308':
           techniqueHit(a,p[0],all,{ignoreWeakness:true});a.acheronTechnique=true;break;
-        case '1309':energy(a,p[1]);break;
+        case '1309':energy(a,p[1],'technique');break;
         case '1310':
           for(const i of all)implantWeakness(i,'Fire',p[2]);
           techniqueHit(a,p[1]);break;
@@ -3971,7 +4353,7 @@ function finishTurn(actor){
           techniqueHit(a,p[1]);a.pawn=Math.min(50,(a.pawn||0)+p[2]);break;
         case '1315':a.boothillTechnique=true;break;
         case '1317':
-          energy(a,p[3]);
+          energy(a,p[3],'technique');
           for(const i of all){
             reduceToughness(a,i,p[4],{ignoreWeakness:true});
             breakDamage(a,i,p[1],'Imaginary','Техника Раппы · урон пробития');
@@ -3980,7 +4362,7 @@ function finishTurn(actor){
           }break;
         case '1321':a.dahliaUntil=a.turn+3;break;
         case '1402':
-          spawnMemory(a.id);energy(a,p[1]);techniqueHit(a,p[0]);
+          spawnMemory(a.id);energy(a,p[1],'technique');techniqueHit(a,p[0]);
           if(allTargets().length)dummies[randomTarget()].stitch=true;break;
         case '1403':a.sanctifyUntil=a.turn+p[0];break;
         case '1404':
@@ -4001,8 +4383,11 @@ function finishTurn(actor){
           a.resource=34000*p[3];break;
         }
         case '1408':
-          for(const ally of party)energy(ally,p[2]);
-          phainonGain(p[1]);gainSP(p[3]);techniqueHit(a,p[0]);break;
+          if(!repeatWave){
+            for(const ally of party)if(ally!==a)energy(ally,p[2],'fixed-technique',a);
+            phainonGain(p[1]);gainSP(p[3],'technique',a);
+          }
+          techniqueHit(a,p[0]);break;
         case '1409':
           techniqueBuff(a,party,{hp:p[2]},p[3]);
           for(const ally of party)heal(ally,stat(a).hp*p[0]+p[1],a);break;
@@ -4011,7 +4396,7 @@ function finishTurn(actor){
         case '1412':case '1414':openingSkill(a,target);break;
         case '1413':a.everSkillUntil=a.turn+2;everGain(p[0]);break;
         case '1415':a.cyreneZoneUntil=a.turn+2;break;
-        case '1501':gainSP(p[0]);techniqueHit(a,p[1]);break;
+        case '1501':gainSP(p[0],'technique',a);techniqueHit(a,p[1]);break;
         case '1502':a.yaoZoneUntil=a.turn+3;punch(3);break;
         case '1503':
           if(target===a)throw Error('Жемчуг не может передать образец себе.');
@@ -4022,15 +4407,15 @@ function finishTurn(actor){
           elationHit(a,params(a.id,'03')[2]/all.length,all,'Техника · Премиальная коробочка',p[0],{kind:'technique'});break;
         case '1507':
           techniqueDebuff(a,all,'tauntUntil',1);a.mortTechniqueUntil=a.turn+p[1];break;
-        case '1508':a.gems=Math.min(33,a.gems+p[0]);a.resource=a.gems;break;
+        case '1508':a.gems=Math.min(params(a.id,'04')[5],a.gems+p[0]);a.resource=a.gems;break;
         case '1509':techniqueHit(a,p[1]);enthusiasm(p[2]);break;
         case '1510':a.navUntil=a.turn+3;a.assistUses=a.s.eidolon>=2?2:1;break;
         case '1512':
           a.distance=Math.max(0,a.distance-10000*p[2]);mood(a,p[0],a);
           techniqueBuff(a,party,{damage:p[1]},2);break;
         case '1511':ahaTurn(p[0]);break;
-        case '1514':bite(p[1],'Техника');energy(a,p[2]);techniqueHit(a,p[3]);break;
-        case '1515':a.actionKind='skill';castRegularSkill(a,true);G?.afterSkill(a);break;
+        case '1514':bite(p[1],'Техника');energy(a,p[2],'technique');techniqueHit(a,p[3]);break;
+        case '1515':a.actionKind='skill';castRegularSkill(a,true);finishSkill(a);break;
         case '1513':techniqueHit(a,p[0]);waveFervor(a,p[1]);addBanger(a,p[2]);break;
         case '8001':
           for(const ally of party)heal(ally,stat(ally).hp*p[0],a);break;
@@ -4108,42 +4493,46 @@ function finishTurn(actor){
     // Standing dummies stay at 100% HP. Optional toughness is restored on their turn;
     // take turns for DoT/debuff durations, and never attack or die.
     function entryStage(stage){if(scenario.audit)record(null,'Начало боя · '+stage,0,'entry-phase',null,{stage,orderingBasis:'staged-model-policy'});}
+    if(waves)waveStart();
+    else if(boss)record(null,'Гепард · начало фазы 1',0,'phase-start');
     entryStage('passive-resources');
+    const rinAtEntry=find('1508');if(rinAtEntry)rinAtEntry.gems=params('1508','04')[0];
+    for(const a of actors)coneEnergy(a,'entry');
     if(find('1303'))for(const actor of actors)if(actor.id!=='1303')buff(actor,'1303','ruanSpeed',{speedPct:params('1303','04')[0]},100000);
-    if(find('1403')){energy(find('1403'),30);find('1403').tribSeen=new Set();}
-    if(find('1410')){find('1410').hysiUntil=3;gainSP();}
+    if(find('1403')){energy(find('1403'),30,'entry');find('1403').tribSeen=new Set();}
+    if(find('1410')){find('1410').hysiUntil=3;gainSP(1,'entry',find('1410'));}
     if(find('1308'))dummies[0].knots=5;
     if(find('1307'))blackSwanEntry(find('1307'));
     const novaWolf=find('1006');
-    if(novaWolf?.s.novaflare){energy(novaWolf,20);if(novaWolf.s.eidolon>=2)for(const enemy of dummies)enemy.swE2=true;}
+    if(novaWolf?.s.novaflare){energy(novaWolf,20,'entry');if(novaWolf.s.eidolon>=2)for(const enemy of dummies)enemy.swE2=true;}
     if(find('1401')){for(const i of allTargets())interpret(i);interpret(randomTarget(),25);}
     if(find('1304'))aventShield(find('1304'));
     if(find('1314'))find('1314').pawn=dummies.length;
     const huohuo=find('1217');
-    if(huohuo?.s.novaflare){energy(huohuo,30);huohuoProvision(huohuo,2);}
+    if(huohuo?.s.novaflare){energy(huohuo,30,'entry');huohuoProvision(huohuo,2);}
     else if(huohuo){huohuo.divineUntil=1;huohuo.divineCleanses=6;}
     const kafka=find('1005');
     if(kafka?.s.novaflare)kafka.resource=kafka.kafkaCharges=params(kafka.id,'04')[4];
     const welt=find('1004');
-    if(welt?.s.novaflare)energy(welt,30);
-    for(const [id,amount] of [['1213',15],['1218',15],['1313',25]])if(find(id))energy(find(id),amount);
+    if(welt?.s.novaflare)energy(welt,30,'entry');
+    for(const [id,amount] of [['1213',15],['1218',15],['1313',25]])if(find(id))energy(find(id),amount,'entry');
     const isCompanion=actor=>actor.id==='1510'||companions.has(actor.id);
     if(G)for(const actor of actors)if(G.has(actor,'327'))
       actor.eq.trailblazePair=isCompanion(actor)&&actors.some(ally=>ally!==actor&&isCompanion(ally));
-    if(G)for(const actor of actors){const s=stat(actor);actor.currentHP=s.hp;actor.eq.startSpeed=actor.s.speed+actor.s.baseSpeed*(actor.eq.p.SpeedAddedRatio||0);actor.eq.startCritDamage=s.critDamage;if(G.has(actor,'101',4))gainSP();}
+    if(G)for(const actor of actors){const s=stat(actor);actor.currentHP=s.hp;actor.eq.startSpeed=actor.s.speed+actor.s.baseSpeed*(actor.eq.p.SpeedAddedRatio||0);actor.eq.startCritDamage=s.critDamage;if(G.has(actor,'101',4))gainSP(1,'equipment',actor);}
     if(find('1104'))find('1104').gepardATK=stat(find('1104')).def*.35;
     if(find('1208'))find('1208').reversals=1;
-    if(find('1302')){const argenti=find('1302');if(argenti.s.eidolon>=4)argenti.apotheosis=2;energy(argenti,2*dummies.length);}
+    if(find('1302')){const argenti=find('1302');if(argenti.s.eidolon>=4)argenti.apotheosis=2;energy(argenti,2*dummies.length,'entry');}
     if(find('1001')?.s.eidolon>=2){const march=find('1001'),target=[...actors].sort((a,b)=>a.currentHP/stat(a).hp-b.currentHP/stat(b).hp)[0];giveShield(target,'marchShield',{amount:(stat(march).def*.24+320)*shieldScale(march),expires:target.turn+3,source:march.id});record(march,'Март 7 E2 · начальный щит');}
 
 
 
-    if(find('1103'))energy(find('1103'),15);if(find('1204'))energy(find('1204'),15);
-    if(find('1310'))find('1310').energy=Math.max(120,find('1310').energy);if(find('1111')){const luka=find('1111');luka.will=1;if(luka.s.eidolon>=4)luka.lukaE4=1;}if(find('1003'))find('1003').himekoCharges=1;if(find('1321')){const a=find('1321');a.partner=core===a?focusFor(a).id:core.id;energy(a,35);dahliaBless(1);}
-    if(find('1014')){const a=find('1014');a.energy=Math.max(216,a.energy);a.manaBurst=true;resonance(a,1);}if(find('1015')){find('1015').archerCharge=1;find('1015').resource=1;}if(find('1404')){const a=find('1404'),extra=Math.min(4000,Math.max(0,stat(a).hp-4000));a.mydeiCrit=extra*.00012;a.mydeiHeal=extra*.000075;}if(find('1223')?.s.eidolon>=1)energy(find('1223'),20);
+    if(find('1103'))energy(find('1103'),15,'entry');if(find('1204'))energy(find('1204'),15,'entry');
+    if(find('1310'))energyFloor(find('1310'),120);if(find('1111')){const luka=find('1111');luka.will=1;if(luka.s.eidolon>=4)luka.lukaE4=1;}if(find('1003'))find('1003').himekoCharges=1;if(find('1321')){const a=find('1321');a.partner=core===a?focusFor(a).id:core.id;energy(a,35,'entry');dahliaBless(1);}
+    if(find('1014')){const a=find('1014');energyFloor(a,216);a.manaBurst=true;resonance(a,1);}if(find('1015')){find('1015').archerCharge=1;find('1015').resource=1;}if(find('1404')){const a=find('1404'),extra=Math.min(4000,Math.max(0,stat(a).hp-4000));a.mydeiCrit=extra*.00012;a.mydeiHeal=extra*.000075;}if(find('1223')?.s.eidolon>=1)energy(find('1223'),20,'entry');
     if(find('1404')?.s.eidolon>=6){const a=find('1404');a.vendettaHP=stat(a).hp*.5;a.vendetta=true;addHP(a,a.vendettaHP);record(a,'Мидей E6 · Кровная месть в начале боя');}
     if(find('8005')?.s.eidolon>=2)buff(find('8005'),'8005','hmcE2',{energyRegen:.25},3);
-    if(find('1402'))find('1402').energy=Math.max(175,find('1402').energy);if(find('1408')){find('1408').resource=find('1408').s.eidolon>=6?7:1;find('1408').phainonAtkStacks=1;}if(find('8001'))energy(find('8001'),15);if(find('8003')?.s.eidolon>=4)find('8003').magma=4;if(find('1312')){find('1312').mishaHits=3;find('1312').resource=3;}
+    if(find('1402'))energyFloor(find('1402'),175);if(find('1408')){find('1408').resource=find('1408').s.eidolon>=6?7:1;find('1408').phainonAtkStacks=1;}if(find('8001'))energy(find('8001'),15,'entry');if(find('8003')?.s.eidolon>=4)find('8003').magma=4;if(find('1312')){find('1312').mishaHits=3;find('1312').resource=3;}
     sixthInit();finalInit();
     if(find('1101'))for(const ally of actors)buff(ally,'1101','bronyaOpeningDefense',{def:.2},2);
     if(find('1315')?.s.eidolon>=1)find('1315').pocket=1;
@@ -4152,7 +4541,7 @@ function finishTurn(actor){
     if(find('1206')?.s.eidolon>=6)sushangSpeed(find('1206'));
 
     const ratio=find('1305');if(ratio?.s.eidolon>=1)ratio.ratioStacks=4;
-    const gallagher=find('1301');if(gallagher?.s.eidolon>=1){gallagher.s.effectRes+=.5;energy(gallagher,20);}
+    const gallagher=find('1301');if(gallagher?.s.eidolon>=1){gallagher.s.effectRes+=.5;energy(gallagher,20,'entry');}
     if(ellen)bite(3,'Вход в бой');
     if(astra?.s.eidolon>=6)syncopate(10);
     if(aeon){aeon.energy=0;aeon.resource=aeon.s.eidolon>=1?5:0;}
@@ -4201,8 +4590,6 @@ function finishTurn(actor){
     }
     entryReady=true;entryStage('reaction-window');
     const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]));runUlts();
-    const checkpoints=(scenario.sampleCycles||[]).map(cycles=>({cycles,av:150+(cycles-1)*100}));
-    let sampleIndex=0;
     function captureBefore(time){
       while(sampleIndex<checkpoints.length&&checkpoints[sampleIndex].av<time-1e-8){
         checkpoints[sampleIndex++].total=actors.reduce((sum,a)=>sum+a.total,0);
@@ -4254,6 +4641,10 @@ function finishTurn(actor){
       if(!form.active&&dragon?.active)dragon.distance=Math.max(0,dragon.distance-delta*165);
       if(!form.active&&fuyuan?.actions>0)fuyuan.distance=Math.max(0,fuyuan.distance-delta*90);
       for(const actor of actors)if(!form.active&&!actor.departed&&!(actor.id==='1309'&&actor.concertoUntil>now)&&!(actor.id==='1512'&&actor.fever))actor.distance=Math.max(0,actor.distance-delta*stat(actor).speed);if(lord&&!form.active)lord.distance=Math.max(0,lord.distance-delta*(60+10*(lord.hits-3)));if(numby&&!form.active)numby.distance=Math.max(0,numby.distance-delta*80);for(let i=0;i<dummies.length;i++)dummies[i].distance=Math.max(0,dummies[i].distance-delta*dummySpeed(i));now+=delta;
+      if(memory15&&now>nextCycle+1e-8){
+        do{nextCycle+=100;}while(now>nextCycle+1e-8);
+        exposeWave();
+      }
       eventSerial++;
       if(scenario.audit)record(selected.actor||selected.memory?.owner||null,'Очередь · '+selected.kind,0,'scheduled',null,{scheduledKind:selected.kind,selectedDelta:delta,queueIndex:selected.index??null});
       if(dummyNext){
@@ -4263,7 +4654,7 @@ function finishTurn(actor){
       }
       else if(summerNext){summerTick(summer);runUlts();}
       else if(ahaNext){aha.distance=10000;ahaTurn();runUlts();}
-      else if(rageNext){mb.rageUntil=0;mb.energy=Math.max(mb.energy,data.characters[mb.id].max_sp*.75);record(mb,'Безмерная ярость · окончание');runUlts();}
+      else if(rageNext){mb.rageUntil=0;energyFloor(mb,data.characters[mb.id].max_sp*.75);record(mb,'Безмерная ярость · окончание');runUlts();}
       else if(formNext)phainonTurn();
       else if(supremeNext){const m=memo('1402');m.active=false;m.owner.memoryActive=false;m.stacks=Math.min(1,m.stacks);ag.supremeUntil=0;energy(ag,20);record(ag,'Высшая форма · Швея исчезает');runUlts();}
       else if(memoryNext){memoryTurn(memoryNext);runUlts();}
@@ -4281,7 +4672,7 @@ function finishTurn(actor){
 
     captureBefore(Infinity);
     const total=actors.reduce((sum,a)=>sum+a.total,0);
-    return {enemyProfiles:dummies.map(d=>({resistances:{...d.resistances},defenseBonus:scenario.enemyDefenseBonus||0,mitigation:scenario.enemyMitigation||0})),hitCoverage:{unverifiedToughness:[...packetWarnings]},ids:[...ids],...(boss?{encounter:{result:boss.result,phasesCleared:boss.cleared,finishAV:boss.result==='timeout'?horizon:now,survivors:actors.filter(a=>!a.defeated).length}}:{}),aha:elationActors.length?{turns:aha.count,punchline:aha.punchline}:null,...(checkpoints.length?{checkpoints}:{}),total,per100AV:total/horizon*100,horizon,damageByTarget,initialStats,memories:memories.map(m=>({owner:m.owner.id,name:m.name,active:m.active,hp:m.unit.currentHP,maxHP:m.baseHP?memoStat(m).hp:0,speed:m.baseHP?memoSpeed(m):0,turns:m.turn})),toughness:dummies.map(d=>({current:d.toughness,max:maxToughness,exo:d.exo,breaks:d.breaks})),breakdown:actors.map(a=>({id:a.id,defeated:!!a.defeated,mooncocoon:!!a.moonUntil,damage:a.total,memoDamage:a.memoDamage||0,breakDamage:a.breakDamage||0,superDamage:a.superDamage||0,breaks:a.breakCount||0,turns:a.normal,ults:a.ults,followups:a.followups,energy:a.energy,resource:a.resource,currentHP:Math.min(a.currentHP,stat(a).hp),maxHP:stat(a).hp,shield:Math.max(0,...activeShields(a).map(key=>a[key].amount)),recorded:a.bank||0,ode:a.ode||null,godmode:!!a.godmode,mood:a.mood||0,assistUses:a.assistUses||0,banger:banger(a),elation:elation(a),special:a.gems??a.enthusiasm??0})),events,finalSP:sp,maxSP};
+    return {...(waves&&keepLog?{enemyResults:encounterLog.map(({wave,reason,d})=>({wave,reason,...describeEnemy(d),hp:d.hp,damage:d.maxHP-d.hp,breaks:d.breaks}))}:{}),enemyProfiles:dummies.map(d=>({...(waves?describeEnemy(d):{}),resistances:{...d.resistances},defenseBonus:scenario.enemyDefenseBonus||0,mitigation:scenario.enemyMitigation||0})),hitCoverage:{unverifiedToughness:[...packetWarnings]},ids:[...ids],...(boss?{encounter:{result:boss.result,...(waves?{wavesCleared:boss.cleared,waveCount:waves.length,defeated:boss.defeated,stageId:memory15?30001151:null}:{}),phasesCleared:waves?0:boss.cleared,finishAV:boss.result==='timeout'?horizon:now,survivors:actors.filter(a=>!a.defeated).length}}:{}),aha:elationActors.length?{turns:aha.count,punchline:aha.punchline}:null,...(checkpoints.length?{checkpoints}:{}),total,per100AV:total/horizon*100,horizon,damageByTarget,initialStats,memories:memories.map(m=>({owner:m.owner.id,name:m.name,active:m.active,hp:m.unit.currentHP,maxHP:m.baseHP?memoStat(m).hp:0,speed:m.baseHP?memoSpeed(m):0,turns:m.turn})),toughness:dummies.map(d=>({current:d.toughness,max:d.maxToughness,exo:d.exo,breaks:d.breaks})),breakdown:actors.map(a=>({id:a.id,defeated:!!a.defeated,mooncocoon:!!a.moonUntil,damage:a.total,memoDamage:a.memoDamage||0,breakDamage:a.breakDamage||0,superDamage:a.superDamage||0,breaks:a.breakCount||0,turns:a.normal,ults:a.ults,followups:a.followups,energy:a.energy,resource:a.resource,currentHP:Math.min(a.currentHP,stat(a).hp),maxHP:stat(a).hp,shield:Math.max(0,...activeShields(a).map(key=>a[key].amount)),recorded:a.bank||0,ode:a.ode||null,godmode:!!a.godmode,mood:a.mood||0,assistUses:a.assistUses||0,banger:banger(a),elation:elation(a),special:a.gems??a.enthusiasm??0})),events,finalSP:sp,maxSP};
   }
   function compareResults(a,b){
     if(a.encounter&&b.encounter){const wins=row=>row.encounter.wins??Number(row.encounter.result==='victory');const difference=wins(b)-wins(a);if(difference)return difference;if(wins(a)&&wins(a)===(a.encounter.count??1))return (a.encounter.meanFinishAV??a.encounter.finishAV)-(b.encounter.meanFinishAV??b.encounter.finishAV)||b.total-a.total;}
@@ -4290,7 +4681,7 @@ function finishTurn(actor){
   function createRotationSearch(ids,profiles,scenario,data,actor){
     if(!ids.includes(actor))throw Error('Выбери участника состава для подбора ротации.');
     const openings=[undefined,['basic','basic'],['basic','skill'],['skill','basic'],['skill','skill']];
-    const enemies=canonical(actor)==='1002'&&scenario.encounter==='gepard'?[undefined,'weakest']:[undefined];
+    const enemies=canonical(actor)==='1002'&&['gepard','waves','memory15'].includes(scenario.encounter)?[undefined,'weakest']:[undefined];
     const candidates=[];
     for(const opening of openings)
       for(const reserve of [undefined,1,2])
@@ -4327,8 +4718,10 @@ function finishTurn(actor){
     const battleCount=ids=>ids.reduce((count,id)=>count*options[id].length,1);
     const total=choices.reduce((sum,choice)=>sum+battleCount([...core,...choice]),0);
     if(total>250000)throw Error('Больше 250 000 боёв. Сузь пул персонажей или список кандидатов.');
-    let checked=0,rosterIndex=0,variantIndex=0,best=null;
-    const top=[];
+    let checked=0,rosterIndex=0,variantIndex=0,best=null,bestFocus=null;
+    const top=[],focusTop=[];
+    const focusDamage=row=>row.breakdown[0].damage;
+    const byFocus=(a,b)=>focusDamage(b)-focusDamage(a)||compareResults(a,b);
     return {total,step(batch=2){
       for(let i=0;i<batch&&checked<total;i++){
         const ids=[...core,...choices[rosterIndex]];
@@ -4342,19 +4735,25 @@ function finishTurn(actor){
           if(variant.id)builds[id]=variant.id;
         }
         const result=evaluate(ids,battleProfiles,{...scenario,focus:core[0]},data);
-        if(!best||compareResults(result,best)<0)best={...result,builds,profiles:battleProfiles};
+        const row={...result,builds,profiles:battleProfiles};
+        if(!best||compareResults(row,best)<0)best=row;
+        if(!bestFocus||byFocus(row,bestFocus)<0)bestFocus=row;
         checked++;
         variantIndex++;
         if(variantIndex===battleCount(ids)){
           top.push(best);
           top.sort(compareResults);
           if(top.length>10)top.pop();
+          focusTop.push(bestFocus);
+          focusTop.sort(byFocus);
+          if(focusTop.length>10)focusTop.pop();
+          bestFocus=null;
           rosterIndex++;
           variantIndex=0;
           best=null;
         }
       }
-      return {total,checked,rosters:choices.length,done:checked===total,top};
+      return {total,checked,rosters:choices.length,done:checked===total,top,focusTop};
     }};
   }
   const eidolonModels=new Set(['1514','1515','1511','1308','1220','1309','1313','1218','1204','1213',
@@ -4367,5 +4766,5 @@ function finishTurn(actor){
     '1321','1402','1404','1407','1408','1409','1413','1414','1415','8005',
     '1501','1502','1503','1504','1505','1506','1507','1508','1509','1510',
     '1512','1513','8001','8003','8007','8009'].filter(id=>models[id]));
-  root.HSR_TEAM={incomingRules,statusRules,damageRules,breakRules,models,aliases,techniqueType,validatePrebattle,novaflareModels,catalogNovaflare,eidolonModels,canonical,defaults,timeline,packetPlans,packetRules,validateStats,validateScenario,battleIdentity,validateBattleRequest,simulate,evaluate,compareBattles,createFarmSearch,combinations,createSearch,compatible,battleInput,replayBattle,compareResults,createRotationSearch};
+  root.HSR_TEAM={encounters,resourceRules,incomingRules,statusRules,damageRules,breakRules,models,aliases,techniqueType,validatePrebattle,novaflareModels,catalogNovaflare,eidolonModels,canonical,defaults,timeline,packetPlans,packetRules,validateStats,validateScenario,battleIdentity,validateBattleRequest,simulate,evaluate,compareBattles,createFarmSearch,combinations,createSearch,compatible,battleInput,replayBattle,compareResults,createRotationSearch};
 })(typeof window==='undefined'?globalThis:window);

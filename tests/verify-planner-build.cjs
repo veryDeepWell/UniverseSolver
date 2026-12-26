@@ -39,14 +39,16 @@ assert.deepEqual(saved.members,['1515','1514','1217','1309']);
 console.log('Verified build previews, partial team, selection and full-team comparison controls.');
 
 assert.match(root.innerHTML,/name="incomingPower"/);
+assert.match(root.innerHTML,/name="incomingEnergy"/);
 assert.match(root.innerHTML,/name="castoriceOwned"/);
 const submit=(form,fields)=>handlers.submit({preventDefault(){},target:{dataset:{form},fields,closest(){return null;}}});
 global.FormData=class extends Map{constructor(form){super(Object.entries(form.fields));}};
-const general={enemyEffectRes:'40',enemyDefenseBonus:'0',enemyMitigation:'0',incomingPower:'2150',incomingResistance:'25',incomingReduction:'10',incomingArea:'on',castoriceOwned:'on',incomingElement:'Ice'};
+const general={enemyEffectRes:'40',enemyDefenseBonus:'0',enemyMitigation:'0',incomingPower:'2150',incomingEnergy:'6.5',incomingResistance:'25',incomingReduction:'10',incomingArea:'on',castoriceOwned:'on',incomingElement:'Ice'};
 submit('scenario',general);
 assert.equal(saved.scenario.incomingArea,true);
 assert.equal(saved.scenario.castoriceOwned,true);
 assert.equal(saved.scenario.incomingPower,2150);
+assert.equal(saved.scenario.incomingEnergy,6.5);
 assert.equal(saved.scenario.incomingResistance,.25);
 assert.equal(saved.scenario.incomingReduction,.1);
 assert.equal(saved.scenario.incomingElement,'Ice');
@@ -63,3 +65,27 @@ assert.equal(saved.scenario.incomingArea,false);
 assert.equal(saved.scenario.castoriceOwned,false);
 assert.equal(saved.scenario.incomingElement,undefined);
 console.log('Verified incoming scenario form, percentages, checkboxes and replay log.');
+
+assert.match(root.innerHTML,/Воспоминание 15, I/);
+assert.match(root.innerHTML,/Свои волны/);
+const custom={...general,encounter:'waves','wave-count':'2'};
+for(let w=0;w<2;w++){
+  const key='wave-'+w+'-0-';
+  custom['wave-size-'+w]='1';
+  const fields={name:'Контроль <'+w+'>',speed:100,level:65,hp:100,toughness:10,effectRes:10+w,controlRes:25,power:22,energy:5,hits:2,element:'Ice','weak-Ice':'on'};
+  for(const el of HSR_TEAM.encounters.elements)fields['res-'+el]=el==='Ice'?0:20;
+  for(const [name,value] of Object.entries(fields))custom[key+name]=String(value);
+}
+submit('scenario',custom);
+assert.equal(saved.scenario.waves[1][0].effectRes,.11);
+assert.equal(saved.scenario.waves[0][0].resistances.Physical,.2);
+assert.deepEqual(saved.scenario.waves[0][0].weaknesses,['Ice']);
+assert.match(root.innerHTML,/Контроль &lt;1&gt;/);
+assert.ok(!Object.keys(saved.scenario).some(k=>k.startsWith('wave-')));
+const wavesReplay=HSR_TEAM.battleInput(['8001'],{'8001':{...HSR_TEAM.defaults('8001',HSR_DATA),speed:125,policy:'basic'}},
+  {...saved.scenario,allowPartial:true,focus:'8001',energyPercent:0},HSR_DATA);
+submit('replay',{replay:JSON.stringify(wavesReplay)});
+assert.match(modal.innerHTML,/волн пройдено 2\/2/);
+assert.match(modal.innerHTML,/урон по волнам/);
+assert.doesNotMatch(modal.innerHTML,/Контроль <1>|фаз пройдено/);
+console.log('Verified custom waves form, saved profiles and replay summary.');

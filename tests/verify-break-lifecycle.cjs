@@ -10,7 +10,7 @@ const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]
 const near=(a,b)=>assert.ok(Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(b)),a+' != '+b);
 function probe(body,{ids=['1106'],scenario={},profiles={}}={}){
   assert.ok(source.includes(marker));
-  const context={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING};context.window=context;vm.createContext(context);
+  const context={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING};context.window=context;vm.createContext(context);
   const injected="const a=actors[0];beginAction(a);a.actionKind='skill';"+body+";record(a,'Break fixture end',0,'probe');runUlts();";
   vm.runInContext(source.replace(marker,marker.replace('runUlts();',injected)),context);
   const stats=Object.fromEntries(ids.map(id=>[id,{...T.defaults(id,D),hp:100000,baseHP:1000,atk:1000,baseAtk:500,speed:1,crit:0,critDamage:0,breakEffect:0,policy:'basic',...profiles[id]}]));

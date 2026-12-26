@@ -118,7 +118,7 @@ for(const start of e2Extra){
   assert.equal(start.turnCounter,end.turnCounter);
 }
 // Guard boundary: two events finish cleanly, a third is explicitly incomplete.
-const context=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING});context.window=context;
+const context=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING});context.window=context;
 const source=fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8')
   .replaceAll('steps++>=10000','steps++>=2').replaceAll("timeline.limit('events',10000)","timeline.limit('events',2)");
 vm.runInContext(source,context);

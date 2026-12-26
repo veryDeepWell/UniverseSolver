@@ -5,7 +5,7 @@
   const supportsFour=id=>cavern4.includes(id);
   const dukeHitCoverage=new Set(['1005','1205','1112','1209','1314','1221','1222','1403','1406','1015','1223','1414']);
   const approximateDuke=(pack,actorId)=>counts(pack)['115']===4&&dukeHitCoverage.has(actorId);
-  const cones=['20000','20002','20005','20006','20009','21001','21003','21008','21022','21029','22009','23001','23024','23065','23066','23067','24001','24003'];
+  const cones=['20000','20002','20005','20006','20008','20009','20012','20013','21001','21003','21004','21007','21008','21021','21022','21029','22009','23001','23024','23065','23066','23067','24001','24003'];
   function coneProfile(characterId, reference, cone, ratios, data){
     const character=data.characters[characterId];
     if((!cone.baseOnly&&!cones.includes(cone.id))||data.light_cones[cone.id]?.path!==character.path||

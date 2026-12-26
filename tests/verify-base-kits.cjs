@@ -190,7 +190,7 @@ assert.equal(events(bronya,'Базовая атака')[0].crits[0],true);
 const march=fight('1001',{speed:150,def:1000});
 assert.equal(march.breakdown[0].shield,1330);
 const himeko=fight('1003',{speed:1,atk:10000},{...boss,energyPercent:100,enemyHP:20000});
-assert.equal(himeko.breakdown[0].energy,15); // 5 from casting, 5 for each defeated guard.
+assert.equal(himeko.breakdown[0].energy,35); // 5 from casting, 10 + Himeko’s 5 per defeated guard.
 const asta=fight('1009',{}, {targets:1});
 assert.equal(events(asta,'Навык Асты').length,5);
 const kafka='1005';

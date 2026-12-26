@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8'
 const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]));runUlts();';
 function probe(body,ids=['1107'],scenario={}){
   assert.ok(source.includes(marker),'Private-handler injection point must exist');
-  const context={HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING};context.window=context;vm.createContext(context);
+  const context={HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING};context.window=context;vm.createContext(context);
   vm.runInContext(source.replace(marker,marker.replace('runUlts();',body+";record(actors[0],'Counter fixture end',0,'probe');runUlts();")),context);
   const profiles=Object.fromEntries(ids.map(id=>[id,{...HSR_TEAM.defaults(id,HSR_DATA),hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,speed:1,policy:'basic'}]));
   const result=context.HSR_TEAM.simulate(ids,profiles,{focus:ids[0],targets:1,cycles:1,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true,...scenario},HSR_DATA,true);

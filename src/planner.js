@@ -42,7 +42,26 @@
     energyRegen: ['Восстановление энергии', 100]
   };
   const mark = (key,content) => window.HSR_PHENOMENA.mark(key,content,true);
+  function resourceDetail(event){
+    const value=x=>typeof x==='number'?number(x,2):esc(String(x));
+    if(event.before===undefined)return '';
+    const delta=` · ${value(event.before)} → ${value(event.after)}`;
+    if(!['energy-gain','energy-alternate','sp-gain'].includes(event.kind))return delta;
+    const sources={incoming:'атака противника',defeat:'добивание',ultimate:'сверхспособность',talent:'талант',banger:'Настоящий хит',gift:'подарок',equipment:'экипировка',ability:'умение',fixed:'фиксированное значение',
+      'ally-fixed':'от союзника','ally-percent':'доля от максимума','ally-scaled':'от союзника с бонусом восстановления',
+      technique:'техника','fixed-technique':'техника',entry:'начало боя',floor:'минимум',percent:'доля от максимума',
+      cone:'конус',basic:'базовая атака',refund:'возврат',reserve:'резерв',recovery:'восстановление'};
+    return ' · '+esc(sources[event.source]||event.source)+(event.cone?' «'+esc(D.light_cones[event.cone]?.name||event.cone)+'»':'')+
+      (event.provider&&event.provider!==event.actor?' · '+esc(name(event.provider)):'')+
+      (event.rate!==undefined?' · '+value(event.amount)+' × '+value(event.rate):'')+delta+
+      (event.overflow>0?' · сверх лимита '+value(event.overflow):'')+(event.unlocked?' · достигнут порог сверхспособности':'');
+  }
   function eventTag({label,kind}){
+    if(['wave-start','wave-end','wave-effect'].includes(kind))return ['buff','Волна'];
+    if(['enemy-move','spawn','despawn','phase-start'].includes(kind))return ['state','Поле боя'];
+    if(kind?.startsWith('energy-'))return ['resource','Энергия'];
+    if(kind?.startsWith('sp-'))return ['resource','Очки навыков'];
+    if(kind==='resource-use')return ['resource','Особый ресурс'];
     if(kind==='buff-expired'||/ист[ёе]к|рассеял/i.test(label))return ['expire','Окончание'];
     if(kind==='shield-break'||/щит|барьер/i.test(label))return ['shield','Щит'];
     if(/стойкость|пробит/i.test(label)||['break','superbreak'].includes(kind))return ['break','Стойкость'];
@@ -155,13 +174,71 @@
   const withRanks = (id,profile) => ({...profile,eidolon:state.eidolons[id]||0,exEidolon:Boolean(state.ex[id]),novaflare:T.novaflareModels.has(id)});
   const profiles = (ids, useActual = true) => Object.fromEntries(ids.map(id => [id, withRanks(id,profile(id, useActual))]));
   const teamProfiles = ids => Object.fromEntries(ids.map(id => [id,withRanks(id,O.level80TraceProfile(id,D))]));
-  const spread = row => row.trials?.count>1 ? `<small>Мин. и макс. урон · ${number(row.trials.min,0)}–${number(row.trials.max,0)}</small>` : '';
+  const spread = (row,team=false) => row.trials?.count>1 ? `<small>Мин. и макс. урон${team?' команды':''} · ${number(row.trials.min,0)}–${number(row.trials.max,0)}</small>` : '';
   const eidolonModels = T.eidolonModels;
   const distinctForms = new Set(Object.keys(T.models).map(T.canonical)).size;
   const scenario = () => ({...state.scenario, focus:members()[0], allowPartial:true});
-  const encounterNotes = settings => settings.encounter==='gepard'
-    ? 'Гепард · три фазы, стражи и барьер. Числа и расписание атак пробные, сверка с записью игры ещё не выполнена.'
+  const staged=s=>['memory15','waves'].includes(s.encounter);
+  const encounterName=s=>({memory15:'Зал забвения · Воспоминание 15, I',waves:'Свои волны',gepard:'Пробный Гепард'})[s.encounter]||s.targets+' цел.';
+  const encounterNotes = settings => settings.encounter==='memory15'
+    ? 'Первая половина · ур. 65 · две волны. Состав и параметры взяты из данных 4.8. Поведение врагов смоделировано приближённо. Вторую половину и звёзды бой не оценивает.'
+    : settings.encounter==='waves'?'Свои волны · победи всех врагов до конца общего лимита. Между волнами сохраняются HP, энергия, SP и очередь команды.'
+    : settings.encounter==='gepard'
+    ? 'Пробный Гепард · три условные фазы, стражи и барьер.'
     : 'Болванки · бесконечное HP и все уязвимости. Параметры задаются в условиях боя.';
+  const enemyNumbers=[['hp','HP',1,1e9],['speed','Скорость',1,1000],['level','Уровень',1,100],['toughness','Стойкость',0,1000],
+    ['effectRes','Сопротивление эффектам, %',0,100],['controlRes','Сопротивление контролю, %',0,100],
+    ['power','Сила атаки до защиты',0,1e7],['energy','Энергия за атаку',0,100],['hits','Попаданий за атаку',1,10]];
+  const amountSelect=(key,label,count)=>`<label>${label}<select name="${key}" data-wave-count>${[1,2,3,4,5].map(i=>`<option value="${i}" ${count===i?'selected':''}>${i}</option>`).join('')}</select></label>`;
+  function editEnemy(w,i,e){
+    const key='wave-'+w+'-'+i+'-';
+    e??={name:'Противник '+(i+1),hp:25000,speed:100,level:80,toughness:60,effectRes:.2,controlRes:0,
+      power:1000,energy:5,hits:1,area:false,element:'Physical',weaknesses:[...T.encounters.elements],resistances:{}};
+    const percent=x=>Number((x*100).toFixed(6));
+    return `<fieldset data-wave-enemy><details ${i===0&&w===0?'open':''}><summary>Цель ${i+1} · ${esc(e.name)}</summary>
+      <label>Имя<input name="${key}name" maxlength="64" required value="${esc(e.name)}"></label>
+      <div class="plan-fields">${enemyNumbers.map(([field,label,min,max])=>`<label>${label}<input name="${key+field}" type="number" step="${['level','hits'].includes(field)?1:'any'}" min="${min}" max="${max}" value="${field.endsWith('Res')?percent(e[field]):e[field]}" required></label>`).join('')}
+      <label>Элемент атаки<select name="${key}element">${T.encounters.elements.map(el=>`<option value="${el}" ${el===e.element?'selected':''}>${esc(D.elements[el].name)}</option>`).join('')}</select></label>
+      <label><input type="checkbox" name="${key}area" ${e.area?'checked':''}>Атакует всю команду</label></div>
+      <details><summary>Уязвимости и сопротивления</summary>
+      <p class="plan-muted">Галочка разрешает снижение стойкости. Сопротивление урону задаётся отдельно.</p>
+      ${T.encounters.elements.map(el=>`<div class="plan-fields"><label><input type="checkbox" name="${key+'weak-'+el}" ${e.weaknesses.includes(el)?'checked':''}>${esc(D.elements[el].name)}</label>
+      <label>RES, %<input type="number" step="any" min="-100" max="200" name="${key+'res-'+el}" value="${percent(e.resistances[el]??0)}" required></label></div>`).join('')}</details>
+      </details></fieldset>`;
+  }
+  function editWave(w,wave=[null]){
+    return `<fieldset data-wave><legend>Волна ${w+1}</legend>${amountSelect('wave-size-'+w,'Врагов в волне',wave.length)}
+      ${wave.map((e,i)=>editEnemy(w,i,e)).join('')}</fieldset>`;
+  }
+  function editWaves(){
+    const list=state.scenario.waves||[[null],[null]];
+    return amountSelect('wave-count','Количество волн',list.length)+list.map((wave,i)=>editWave(i,wave)).join('');
+  }
+  function resizeWaves(select){
+    const wave=select.closest('[data-wave]'),container=wave||select.closest('[data-wave-list]');
+    const items=container.querySelectorAll(wave?'[data-wave-enemy]':'[data-wave]');
+    const w=Number(select.name.split('-').at(-1));
+    items.forEach((item,i)=>{item.disabled=item.hidden=i>=Number(select.value);});
+    for(let i=items.length;i<Number(select.value);i++)container.insertAdjacentHTML('beforeend',wave?editEnemy(w,i):editWave(i));
+  }
+  function readWaves(form){
+    const elements=T.encounters.elements;
+    return Array.from({length:Number(form.get('wave-count'))},(_,w)=>Array.from({length:Number(form.get('wave-size-'+w))},(_,i)=>{
+      const key='wave-'+w+'-'+i+'-',get=field=>form.get(key+field);
+      return {name:String(get('name')||'').trim(),element:get('element'),area:form.has(key+'area'),
+        ...Object.fromEntries(enemyNumbers.map(([field])=>[field,Number(get(field))/(field.endsWith('Res')?100:1)])),
+        weaknesses:elements.filter(el=>form.has(key+'weak-'+el)),resistances:Object.fromEntries(elements.map(el=>[el,Number(get('res-'+el))/100]))};
+    }));
+  }
+  function encounterFields(){
+    const mode=state.scenario.encounter;
+    return `<label class="plan-wide">Противник<select name="encounter">${[['dummy','Болванки'],['memory15','Зал забвения · Воспоминание 15, I · Гепард'],['waves','Свои волны'],['gepard','Гепард · пробный сценарий']].map(([key,title])=>`<option value="${key}" ${mode===key?'selected':''}>${title}</option>`).join('')}</select></label>
+      <section class="plan-wide" data-memory15 ${mode==='memory15'?'':'hidden'}><p>${encounterNotes({encounter:'memory15'})}</p>
+      <p>В начале цикла враги получают на 35% больше урона до начала своего действия.</p>
+      ${T.encounters.setup({encounter:'memory15'}).map((wave,i)=>`<details><summary>Волна ${i+1} · ${wave.length} врага${i?' · Гепард':''}</summary><ul>${wave.map(d=>`<li>${esc(d.name)} · ${number(d.hp,0)} HP · скорость ${d.speed} · стойкость ${d.toughness} · ${d.weaknesses.map(k=>esc(D.elements[k].name)).join(', ')}</li>`).join('')}</ul></details>`).join('')}</section>
+      <fieldset class="plan-wide" data-waves ${mode==='waves'?'':'hidden disabled'}><legend>Свои волны</legend>
+        <p class="plan-muted">${encounterNotes({encounter:'waves'})}</p><div data-wave-list>${mode==='waves'?editWaves():''}</div></fieldset>`;
+  }
   const propertyName = key => esc(D.properties[key]?.name || key);
   const propertyMark = key => mark(subFields[key]?.[0]||'state',propertyName(key));
   const fieldValue = (key, value) => number(value * statFields[key][1]) + (statFields[key][1] === 100 ? '%' : '');
@@ -195,28 +272,29 @@
               <small>${id && !i ? 'Цель усилений' : slot}</small></span>
           </button>${id ? characterInfo(id) : ''}</div>`;
       }).join('')}</div>
-      <details class="plan-settings"><summary>Условия боя · ${state.scenario.encounter==='gepard'?'Гепард':state.scenario.targets+' цел.'} / ${state.scenario.cycles} ц.</summary>
+      <details class="plan-settings"><summary>Условия боя · ${encounterName(state.scenario)} / ${state.scenario.cycles} ц.</summary>
         <form data-form="scenario" class="plan-fields">
-          <label>Противник<select name="encounter"><option value="dummy">Болванки</option><option value="gepard" ${state.scenario.encounter==='gepard'?'selected':''}>Гепард · пробный сценарий</option></select></label>
-          <label>Попаданий за атаку цели<input name="incomingHits" type="number" min="1" max="10" value="${state.scenario.incomingHits??1}" required></label>
+          ${encounterFields()}
+          <label data-shared-enemy>Попаданий за атаку цели<input name="incomingHits" type="number" min="1" max="10" value="${state.scenario.incomingHits??1}" required></label>
           <label>HP фазы Гепарда<input name="enemyHP" type="number" min="1" max="10000000" value="${state.scenario.enemyHP}" required></label>
           ${[['targets','Целей',1,5],['cycles','Циклов',1,20],['enemyLevel','Уровень цели (0 = без DEF)',0,100],
             ['toughness','Стойкость цели',0,1000],['initialSP','Начальные очки навыков',0,5],
             ['energyPercent','Начальная энергия, %',0,100],['seed','Seed',1,2147483647],['trials','Прогонов на вариант',1,32]].map(([key,label,min,max]) =>
-              `<label>${label}<input name="${key}" type="number" min="${min}" max="${max}" value="${state.scenario[key]}" required></label>`).join('')}
-          <label>Атаки целей<select name="enemyAttacks"><option value="training" ${state.scenario.enemyAttacks==='training'?'selected':''}>Тренировочные</option><option value="off" ${state.scenario.enemyAttacks==='off'?'selected':''}>Отключены</option></select></label>
+              `<label${["targets","toughness","enemyLevel"].includes(key)?" data-shared-enemy":""}>${label}<input name="${key}" type="number" min="${min}" max="${max}" value="${state.scenario[key]}" required></label>`).join('')}
+          <label data-shared-enemy>Атаки целей<select name="enemyAttacks"><option value="training" ${state.scenario.enemyAttacks==='training'?'selected':''}>Тренировочные</option><option value="off" ${state.scenario.enemyAttacks==='off'?'selected':''}>Отключены</option></select></label>
           <details class="plan-settings"><summary>Входящий урон и спасение команды</summary>
-            <label>Сила атаки болванки до защиты<input name="incomingPower" type="number" min="0" max="10000000" step="any" value="${state.scenario.incomingPower??0}" required></label>
-            <label><input name="incomingArea" type="checkbox" ${state.scenario.incomingArea?'checked':''}>Болванка атакует всю команду</label>
-            <p class="plan-muted">0 сохраняет тренировку без потери HP. Сила делится на число попаданий. При массовой атаке каждый получает полную серию. У Гепарда свой сценарий атак.</p>
-            <label>Элемент атаки<select name="incomingElement"><option value="">По сценарию</option>${Object.values(D.elements).map(el=>`<option value="${el.id}" ${state.scenario.incomingElement===el.id?'selected':''}>${el.name}</option>`).join('')}</select></label>
+            <label data-shared-enemy>Энергия за атаку болванки до бонусов<input name="incomingEnergy" type="number" min="0" max="100" step="any" value="${state.scenario.incomingEnergy??5}" required></label>
+            <label data-shared-enemy>Сила атаки болванки до защиты<input name="incomingPower" type="number" min="0" max="10000000" step="any" value="${state.scenario.incomingPower??0}" required></label>
+            <label data-shared-enemy><input name="incomingArea" type="checkbox" ${state.scenario.incomingArea?'checked':''}>Болванка атакует всю команду</label>
+            <p data-shared-enemy class="plan-muted">0 сохраняет тренировку без потери HP. Сила делится на число попаданий. При массовой атаке каждый получает полную серию. У Гепарда свой сценарий атак.</p>
+            <label data-shared-enemy>Элемент атаки<select name="incomingElement"><option value="">По сценарию</option>${Object.values(D.elements).map(el=>`<option value="${el.id}" ${state.scenario.incomingElement===el.id?'selected':''}>${el.name}</option>`).join('')}</select></label>
             ${[['incomingResistance','Сопротивление команды',-100,90],['incomingPenetration','Пробитие сопротивления врагом',0,200],['incomingReduction','Доп. снижение входящего урона',0,100],['incomingVulnerability','Уязвимость команды к урону',0,1000]].map(([key,title,min,max])=>
               `<label>${title}, %<input type="number" name="${key}" min="${min}" max="${max}" step="any" value="${Number(((state.scenario[key]??0)*100).toFixed(8))}" required></label>`).join('')}
             <label><input name="castoriceOwned" type="checkbox" ${state.scenario.castoriceOwned?'checked':''}>Кастория есть на аккаунте</label>
             <p class="plan-muted">Если Кастория в команде, Лунный кокон доступен автоматически. Он даёт один ход на лечение или получение щита и срабатывает раз за бой.</p>
           </details>
-          <label>Сопротивление эффектам цели, %<input name="enemyEffectRes" type="number" min="0" max="100" step="1" value="${Math.round((state.scenario.enemyEffectRes??.4)*100)}" required></label>
-          <details class="plan-settings"><summary>Сопротивления контролю и усиления отдельных целей</summary>
+          <label data-shared-enemy>Сопротивление эффектам цели, %<input name="enemyEffectRes" type="number" min="0" max="100" step="1" value="${Math.round((state.scenario.enemyEffectRes??.4)*100)}" required></label>
+          <details class="plan-settings" data-shared-enemy><summary>Сопротивления контролю и усиления отдельных целей</summary>
             <label><input type="checkbox" name="editStatuses">Применить настройки отдельных целей ниже</label>
             <p class="plan-muted">Без отметки сохраняются текущие настройки. Для каждой цели можно задать одно начальное усиление; неснимаемое усиление останется после диспела.</p>
             ${Array.from({length:state.scenario.encounter==='gepard'?3:state.scenario.targets},(_,i)=>{
@@ -232,14 +310,14 @@
               </fieldset>`;
             }).join('')}
           </details>
-          <details><summary>RES и защитные множители цели</summary>
+          <details data-shared-enemy><summary>RES и защитные множители цели</summary>
             <label><input type="checkbox" name="customRes" ${state.scenario.enemyResistances?'checked':''}>Задать общие RES по элементам</label>
             <p class="plan-muted">RES задаются отдельно от уязвимостей. Без переопределения: болванки — 0%; пробный профиль Гепарда — 0% к исходным уязвимостям и 20% к остальным элементам.</p>
             <div class="plan-fields">${Object.keys(D.elements).map(element=>`<label>${esc(D.elements[element].name)} RES, %<input name="res-${element}" type="number" min="-100" max="90" step="any" value="${(state.scenario.enemyResistances?.[element]??0)*100}"></label>`).join('')}</div>
             <label>Бонус DEF цели, %<input name="enemyDefenseBonus" type="number" min="0" max="1000" step="any" value="${(state.scenario.enemyDefenseBonus??0)*100}"></label>
             <label>Снижение получаемого урона цели, %<input name="enemyMitigation" type="number" min="0" max="100" step="any" value="${(state.scenario.enemyMitigation??0)*100}"></label>
           </details>
-          <label>Ослабление тренировочной атаки<select name="enemyDebuff"><option value="off">Отключено</option><option value="freeze" ${state.scenario.enemyDebuff==='freeze'?'selected':''}>Заморозка · базовый шанс 100%</option></select></label>
+          <label data-shared-enemy>Ослабление тренировочной атаки<select name="enemyDebuff"><option value="off">Отключено</option><option value="freeze" ${state.scenario.enemyDebuff==='freeze'?'selected':''}>Заморозка · базовый шанс 100%</option></select></label>
           <details class="plan-settings"><summary>Начальные ослабления союзников</summary>
             <label><input name="editInitialStatuses" type="checkbox">Применить по одному начальному ослаблению каждому выбранному союзнику</label>
             <p class="plan-muted">Это уже наложенные состояния: они не бросают шанс повторно. Сила входящего DoT задаётся до DEF по тренировочной формуле. Нулевое значение не наносит урон.</p>
@@ -602,15 +680,25 @@
       const ids = [...new Set([...core,...(pool.length ? pool : supported)])];
       return T.createSearch(core,pool,teamProfiles(ids),settings,D);
     }, result => {
-      report = {kind:'team',rows:result.top,settings};
-      results('Результаты подбора', `<p class="plan-muted">Средний урон за ${settings.cycles} ц. · прогонов на состав: ${settings.trials}. Персонажи 80-го уровня с прокачанными следами и выбранными эйдолонами, без экипировки.</p>
-        <div class="plan-results">${result.top.map((row,i) => `<article><div class="plan-panel-head"><strong>${i+1}. ${row.ids.map(id => esc(name(id))).join(' · ')}</strong><span>${number(row.total,0)} урона</span></div>
-          ${spread(row)}${encounterSummary(row)}
+      report = {kind:'team',team:result.top,focus:result.focusTop,settings};
+      renderTeamRanking(T.models[core[0]].role==='dps'&&!result.top[0].encounter?'focus':'team');
+    });
+  }
+  function renderTeamRanking(mode) {
+    const {settings}=report;
+    const rows=report.rows=report[mode],heroName=esc(name(settings.focus));
+    const byHero=mode==='focus';
+    const rankingButton=(key,title)=>`<button type="button" data-action="rank-${key}" aria-pressed="${mode===key}" class="${mode===key?'plan-primary':''}">${title}</button>`;
+    results('Результаты подбора', `${rows[0].encounter?'':`<div class="plan-actions" role="group" aria-label="Сортировка команд">
+      ${rankingButton('focus','Урон героя · '+heroName)}${rankingButton('team','Урон команды')}</div>`}
+      <p class="plan-muted">Средний урон за ${settings.cycles} ц. · прогонов на состав: ${settings.trials}. Персонажи 80-го уровня с прокачанными следами и выбранными эйдолонами, без экипировки.</p>
+        <p class="plan-muted">Урон Радости зависит от уровня героя. Без экипировки его доля может быть выше, чем в готовом билде.</p>
+        <div class="plan-results">${rows.map((row,i) => `<article><div class="plan-panel-head"><strong>${i+1}. ${row.ids.map(id => esc(name(id))).join(' · ')}</strong><span>${byHero?heroName+' · '+number(row.breakdown[0].damage,0)+' / команда · ':''}${number(row.total,0)} урона</span></div>
+          ${spread(row,true)}${encounterSummary(row)}
           <p>${row.breakdown.map(unit=>`${esc(name(unit.id))} · ${number(unit.damage,0)} урона · ${number(unit.ults,1)} ульт`).join(' / ')}</p>
           ${row.aha ? `<p>Аха · ходов: ${row.aha.turns} · Юмор в конце боя: ${number(row.aha.punchline)}</p>` : ''}
           <div class="plan-mini-lineup">${row.ids.map(characterIcon).join('')}</div>
           <div class="plan-actions">${button('Выбрать состав и подобрать билд →','use-team-'+i,true)}${button('Журнал боя','team-replay-'+i)}</div></article>`).join('')}</div>`);
-    });
   }
   function buildInput(id,cone,boots,contextProfiles=profiles(members()),speedBudget=state.builds[id]?.speedBudget){
     const farm=reference(id,!cone,boots,speedBudget);
@@ -865,6 +953,11 @@
   function encounterSummary(row) {
     const fight=row.encounter;
     if(!fight)return '';
+    if(fight.waveCount){
+      const progress=fight.count?`Победы ${fight.wins}/${fight.count} · в среднем ${number(fight.meanFinishAV,1)} AV · волн пройдено ${number(fight.meanWaves,1)}`:
+        `${{victory:'Победа',defeat:'Поражение',timeout:'Лимит циклов'}[fight.result]} · ${number(fight.finishAV,1)} AV · волн пройдено ${fight.wavesCleared}`;
+      return `<p>${progress}/${fight.waveCount}${fight.count?'':' · в строю '+fight.survivors}</p>`;
+    }
     if(fight.count)return `<p>Победы ${fight.wins}/${fight.count} · среднее завершение ${number(fight.meanFinishAV,1)} AV · фаз пройдено ${number(fight.meanPhases,1)}/3</p>`;
     const result={victory:'Победа',defeat:'Поражение',timeout:'Лимит циклов'}[fight.result];
     return `<p>${result} · ${number(fight.finishAV,1)} AV · фаз пройдено ${fight.phasesCleared}/3 · в строю ${fight.survivors}</p>`;
@@ -877,16 +970,19 @@
       ${battle.hitCoverage?.unverifiedToughness?.length?`<p class="plan-muted">Распределение стойкости по попаданиям пока не подтверждено: ${battle.hitCoverage.unverifiedToughness.map(id=>esc(D.character_skills[id]?.name||id)).join(', ')}. Результат зависит от этого допущения.</p>`:''}
       <p class="plan-muted">Движок ${esc(input.battleVersion)} · данные ${esc(input.dataVersion)} · отпечаток ${esc(input.identity.catalog)}. ${encounterNotes(settings)}</p>
       <details><summary>Запись для повторного прогона</summary><textarea readonly rows="6" aria-label="Запись боя в JSON">${esc(JSON.stringify(input,null,2))}</textarea></details>
-      <p>${settings.encounter==='gepard'?'Гепард':settings.targets+' цел.'} · ${settings.cycles} ц. · ур. цели ${settings.enemyLevel} · стойкость ${settings.toughness} · начальные SP ${settings.initialSP}</p>
+      <p>${encounterName(settings)} · ${settings.cycles} ц.${staged(settings)?'':` · ур. цели ${settings.enemyLevel} · стойкость ${settings.toughness}`} · начальные SP ${settings.initialSP}</p>
+      ${battle.enemyResults?`<details><summary>Противники · урон по волнам</summary><ol>${battle.enemyResults.map(e=>
+        `<li>Волна ${e.wave} · №${e.uid} ${esc(e.name)}${e.reason==='summon'?' (призыв)':''} · урон ${number(e.damage,0)} · осталось ${number(e.hp,0)} / ${number(e.maxHP,0)} HP · пробитий ${e.breaks}</li>`).join('')}</ol></details>`:''}
       <details><summary>Статы и эйдолоны участников</summary><ul>${row.ids.map(id=>{
         const p=row.profiles[id];
         return `<li>${characterIcon(id)} ${esc(name(id))} · E${p.eidolon||0}${p.exEidolon?' + EX':''} · ${mark('atk','ATK '+number(p.atk,0))} · ${mark('speed','SPD '+number(p.speed,1))}
           · ${mark('crit','Крит. шанс '+number(p.crit*100,1)+'%')} · ${mark('critDamage','Крит. урон '+number(p.critDamage*100,1)+'%')}</li>`;
       }).join('')}</ul></details>
       <ol class="plan-battle-log">${battle.events.filter(event=>event.kind!=='hp-loss'||!event.incoming).map(event=>`<li>${mark(...eventTag(event))} · ${number(event.time,1)} AV · ${event.actor==='dummy'?'Противник':esc(name(event.actor))} · ${esc(event.label)}
+        ${event.kind==='spawn'?` · №${event.enemy.uid} · ${number(event.enemy.maxHP,0)} HP · скорость ${event.enemy.speed} · стойкость ${event.enemy.maxToughness}`:''}
         ${event.packet?` · попадание ${event.packet.index}/${event.packet.count}`:''}
         ${event.targets?.length?` · цели ${event.targets.map(i=>i+1).join(', ')}`:''}
-        ${event.before!==undefined?` · ${event.before} → ${event.after}`:''}
+        ${resourceDetail(event)}
         ${event.kind==='damage-calculation'?`<details><summary>Расчёт попадания</summary><pre>${esc(JSON.stringify({packet:event.packet,statPolicy:event.statPolicy,coefficient:event.coefficient,baseDamage:event.baseDamage,stats:event.stats,equipment:event.equipment,factors:event.factors,criticalMultiplier:event.criticalMultiplier,calculated:event.calculated,effectiveDamage:event.effectiveDamage},null,2))}</pre></details>`:''}
         ${event.kind==='random'?` · вероятность ${number(event.probability*100,2)}% · ${event.outcome?'сработало':'не сработало'}`:''}
         ${event.reason?` · ${esc(event.reason)}`:''}
@@ -1091,11 +1187,11 @@
     const delta=variant.total-base.total;
     const change=base.total?100*delta/base.total:null;
     const {interval}=fight;
-    const boss=settings.encounter==='gepard';
+    const boss=Boolean(base.encounter);
     const wins=row=>number(100*row.encounter.wins/row.encounter.count,1)+'%';
     const finish=boss&&[base,variant].every(row=>row.encounter.wins===row.encounter.count)
       ? ` · среднее время победы ${number(base.encounter.meanFinishAV,1)} → ${number(variant.encounter.meanFinishAV,1)} AV`:'';
-    return `<p><strong>${boss?'Гепард':'Болванки'} · ${settings.cycles} ц.</strong> · средний урон
+    return `<p><strong>${boss?encounterName(settings):'Болванки'} · ${settings.cycles} ц.</strong> · средний урон
       ${number(base.total,0)} → ${number(variant.total,0)}${change===null?'':` (${change>0?'+':''}${number(change)}%)`}
       ${boss?`<br>Доля побед ${wins(base)} → ${wins(variant)}${finish}`:''}
       <br><small>${fight.method==='exact'?'Точное матожидание в модели':`${fight.count} парных прогонов`}
@@ -1225,6 +1321,7 @@
       else if (action==='close') target.closest('dialog').close();
       else if (action==='stop') { stop(); resultBox().replaceChildren(); live('Перебор остановлен.'); }
       else if (action==='search-team') searchTeam();
+      else if ((action==='rank-focus'||action==='rank-team')&&report?.kind==='team') renderTeamRanking(action.slice(5));
       else if(action.startsWith('item-replay-')&&report?.kind==='items')showReplay(report.replays[Number(action.slice(12))]);
       else if(action.startsWith('farm-log-')&&report?.kind==='farm'){
         const [item,fight,variant]=action.slice(9).split('-').map(Number);
@@ -1328,6 +1425,15 @@
     } catch (error) { live(error.message); }
   });
   root.addEventListener('change', event => {
+    if(event.target.matches('[data-wave-count]'))return resizeWaves(event.target);
+    if(event.target.matches('[name="encounter"]')){
+      const form=event.target.form,mode=event.target.value,custom=form.querySelector('[data-waves]');
+      form.querySelector('[data-memory15]').hidden=mode!=='memory15';
+      custom.hidden=custom.disabled=mode!=='waves';
+      const list=custom.querySelector('[data-wave-list]');
+      if(mode==='waves'&&!list.children.length)list.innerHTML=editWaves();
+      return;
+    }
     if(event.target.matches('[data-eidolon],[data-ex]')){
       const {eidolon,ex}=event.target.dataset;
       if(eidolon)state.eidolons[eidolon]=Number(event.target.value);
@@ -1343,6 +1449,9 @@
       show(step);
     }
   });
+  root.addEventListener('invalid', event=>{
+    for(let d=event.target.closest('details');d;d=d.parentElement?.closest('details'))d.open=true;
+  },true);
   root.addEventListener('submit', event => {
     const form = event.target;
     if (!form.dataset.form) return;
@@ -1352,7 +1461,7 @@
       if (form.dataset.form==='scenario') {
         const next = {...state.scenario};
         for (const [key,value] of values){
-          if(key==='customRes'||key.startsWith('res-')||key==='editStatuses'||key==='editInitialStatuses'||key.startsWith('status-'))continue;
+          if(key.startsWith('wave-')||key==='customRes'||key.startsWith('res-')||key==='editStatuses'||key==='editInitialStatuses'||key.startsWith('status-'))continue;
           next[key] = ['enemyAttacks','encounter','enemyDebuff','incomingElement'].includes(key) ? value : Number(value);
         }
         for(const key of ['incomingArea','castoriceOwned'])next[key]=values.has(key);
@@ -1374,6 +1483,7 @@
         });
         if(values.has('customRes'))next.enemyResistances=Object.fromEntries(Object.keys(D.elements).map(element=>[element,Number(values.get('res-'+element))/100]));
         else delete next.enemyResistances;
+        if(next.encounter==='waves')next.waves=readWaves(values);
         T.validateScenario(next);
         state.scenario = next;
         save();

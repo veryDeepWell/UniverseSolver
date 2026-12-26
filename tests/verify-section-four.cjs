@@ -6,7 +6,7 @@ for(const file of ['data/game-data','data/supplements','data/aha','equipment-eff
 const source=fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8');
 const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]));runUlts();';
 function probe(body,ids=['1106'],overrides={}){
- assert.ok(source.includes(marker));const context={HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING};context.window=context;vm.createContext(context);
+ assert.ok(source.includes(marker));const context={HSR_DATA,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING};context.window=context;vm.createContext(context);
  vm.runInContext(source.replace(marker,marker.replace('runUlts();',body+";record(actors[0],'Section four fixture end',0,'probe');runUlts();")),context);
  const profiles=Object.fromEntries(ids.map(id=>[id,{...HSR_TEAM.defaults(id,HSR_DATA),hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,speed:1,policy:'basic',...overrides[id]}]));
  const result=context.HSR_TEAM.simulate(ids,profiles,{focus:ids[0],targets:1,cycles:1,toughness:0,initialSP:0,energyPercent:0,audit:true,seed:42,allowPartial:true},HSR_DATA,true);
