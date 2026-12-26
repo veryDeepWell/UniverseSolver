@@ -54,7 +54,9 @@
     return ({buff:['buff','Усиление'], debuff:['debuff','Ослабление'],resource:['resource','Ресурс'],
       attack:['attack','Атака'],basic:['attack','Базовая атака'],skill:['attack','Навык'],
       ultimate:['attack','Сверхспособность'],elation:['humor','Навык Радости'],
-      incoming:['attack','Атака врага'],followup:['followup','Бонус-атака'],
+      revive:['hp','Спасение'],mooncocoon:['hp','Лунный кокон'],'moon-end':['hp','Кокон снят'],
+      healing:['hp','Лечение'],'hp-cost':['hp','Расход HP'],'hp-loss':['hp','Потеря HP'],
+      redirected:['shield','Перенаправление'],incoming:['attack','Атака врага'],followup:['followup','Бонус-атака'],
       'enemy-action-start':['attack','Действие врага'],'enemy-action-end':['turn','Конец действия'],
       'enemy-actions-cancelled':['debuff','Действия отменены'],
       'reaction-start':['followup','Реакция'],'reaction-skipped':['expire','Реакция пропущена'],
@@ -203,6 +205,16 @@
             ['energyPercent','Начальная энергия, %',0,100],['seed','Seed',1,2147483647],['trials','Прогонов на вариант',1,32]].map(([key,label,min,max]) =>
               `<label>${label}<input name="${key}" type="number" min="${min}" max="${max}" value="${state.scenario[key]}" required></label>`).join('')}
           <label>Атаки целей<select name="enemyAttacks"><option value="training" ${state.scenario.enemyAttacks==='training'?'selected':''}>Тренировочные</option><option value="off" ${state.scenario.enemyAttacks==='off'?'selected':''}>Отключены</option></select></label>
+          <details class="plan-settings"><summary>Входящий урон и спасение команды</summary>
+            <label>Сила атаки болванки до защиты<input name="incomingPower" type="number" min="0" max="10000000" step="any" value="${state.scenario.incomingPower??0}" required></label>
+            <label><input name="incomingArea" type="checkbox" ${state.scenario.incomingArea?'checked':''}>Болванка атакует всю команду</label>
+            <p class="plan-muted">0 сохраняет тренировку без потери HP. Сила делится на число попаданий. При массовой атаке каждый получает полную серию. У Гепарда свой сценарий атак.</p>
+            <label>Элемент атаки<select name="incomingElement"><option value="">По сценарию</option>${Object.values(D.elements).map(el=>`<option value="${el.id}" ${state.scenario.incomingElement===el.id?'selected':''}>${el.name}</option>`).join('')}</select></label>
+            ${[['incomingResistance','Сопротивление команды',-100,90],['incomingPenetration','Пробитие сопротивления врагом',0,200],['incomingReduction','Доп. снижение входящего урона',0,100],['incomingVulnerability','Уязвимость команды к урону',0,1000]].map(([key,title,min,max])=>
+              `<label>${title}, %<input type="number" name="${key}" min="${min}" max="${max}" step="any" value="${Number(((state.scenario[key]??0)*100).toFixed(8))}" required></label>`).join('')}
+            <label><input name="castoriceOwned" type="checkbox" ${state.scenario.castoriceOwned?'checked':''}>Кастория есть на аккаунте</label>
+            <p class="plan-muted">Если Кастория в команде, Лунный кокон доступен автоматически. Он даёт один ход на лечение или получение щита и срабатывает раз за бой.</p>
+          </details>
           <label>Сопротивление эффектам цели, %<input name="enemyEffectRes" type="number" min="0" max="100" step="1" value="${Math.round((state.scenario.enemyEffectRes??.4)*100)}" required></label>
           <details class="plan-settings"><summary>Сопротивления контролю и усиления отдельных целей</summary>
             <label><input type="checkbox" name="editStatuses">Применить настройки отдельных целей ниже</label>
@@ -861,6 +873,7 @@
     const battle=T.replayBattle(input,D),settings=input.scenario,row=input;
     dialog('Журнал боя', `<p>Прогон 1 из ${settings.trials??1} · seed ${settings.seed} · ${number(battle.total,0)} урона.</p>
       ${encounterSummary(battle)}
+      <p>${battle.breakdown.map(a=>`${esc(name(a.id))} · ${a.defeated?'выбыл':number(a.currentHP,0)+' / '+number(a.maxHP,0)+' HP'}${a.mooncocoon?' · Лунный кокон':''}${a.shield>0?' · щит '+number(a.shield,0):''}`).join(' / ')}</p>
       ${battle.hitCoverage?.unverifiedToughness?.length?`<p class="plan-muted">Распределение стойкости по попаданиям пока не подтверждено: ${battle.hitCoverage.unverifiedToughness.map(id=>esc(D.character_skills[id]?.name||id)).join(', ')}. Результат зависит от этого допущения.</p>`:''}
       <p class="plan-muted">Движок ${esc(input.battleVersion)} · данные ${esc(input.dataVersion)} · отпечаток ${esc(input.identity.catalog)}. ${encounterNotes(settings)}</p>
       <details><summary>Запись для повторного прогона</summary><textarea readonly rows="6" aria-label="Запись боя в JSON">${esc(JSON.stringify(input,null,2))}</textarea></details>
@@ -870,7 +883,7 @@
         return `<li>${characterIcon(id)} ${esc(name(id))} · E${p.eidolon||0}${p.exEidolon?' + EX':''} · ${mark('atk','ATK '+number(p.atk,0))} · ${mark('speed','SPD '+number(p.speed,1))}
           · ${mark('crit','Крит. шанс '+number(p.crit*100,1)+'%')} · ${mark('critDamage','Крит. урон '+number(p.critDamage*100,1)+'%')}</li>`;
       }).join('')}</ul></details>
-      <ol class="plan-battle-log">${battle.events.map(event=>`<li>${mark(...eventTag(event))} · ${number(event.time,1)} AV · ${event.actor==='dummy'?'Противник':esc(name(event.actor))} · ${esc(event.label)}
+      <ol class="plan-battle-log">${battle.events.filter(event=>event.kind!=='hp-loss'||!event.incoming).map(event=>`<li>${mark(...eventTag(event))} · ${number(event.time,1)} AV · ${event.actor==='dummy'?'Противник':esc(name(event.actor))} · ${esc(event.label)}
         ${event.packet?` · попадание ${event.packet.index}/${event.packet.count}`:''}
         ${event.targets?.length?` · цели ${event.targets.map(i=>i+1).join(', ')}`:''}
         ${event.before!==undefined?` · ${event.before} → ${event.after}`:''}
@@ -881,6 +894,8 @@
           ' · '+mark(key==='speedPct'?'speed':key,(key==='speedPct'?'Скорость':statFields[key][0])+' '+(value>0?'+':'')+(key==='speedPct'?number(value*100)+'%':fieldValue(key,value)))).join('')}
         ${event.waitAV!==undefined?` · ожидание ${number(event.waitAV,1)} AV`:''}
         ${event.punchlineUsed!==undefined?` · ${mark('humor','Юмор '+number(event.punchlineUsed,0))}`:''}
+        ${event.kind==='revive'&&event.recipient?' → '+esc(name(event.recipient))+' · '+number(event.hp,0)+' HP':''}
+        ${event.damageBeforeShield!==undefined?` · входящий ${number(event.damageBeforeShield,1)} · щит поглотил ${number(event.blocked,1)}`:''}
         ${event.hpLoss!==undefined?` · ${mark('hp','−'+number(event.hpLoss,0)+' HP')}`:''}
         ${event.damage? ` · ${mark('attack',number(event.damage,0)+' урона')}` : ''}${event.crits?.length? ` · ${mark('crit','Криты '+event.crits.filter(Boolean).length+'/'+event.crits.length)}` : ''} · ${mark('sp','SP '+event.sp)}</li>`).join('')}</ol>`);
   }
@@ -1338,8 +1353,11 @@
         const next = {...state.scenario};
         for (const [key,value] of values){
           if(key==='customRes'||key.startsWith('res-')||key==='editStatuses'||key==='editInitialStatuses'||key.startsWith('status-'))continue;
-          next[key] = ['enemyAttacks','encounter','enemyDebuff'].includes(key) ? value : Number(value);
+          next[key] = ['enemyAttacks','encounter','enemyDebuff','incomingElement'].includes(key) ? value : Number(value);
         }
+        for(const key of ['incomingArea','castoriceOwned'])next[key]=values.has(key);
+        for(const key of ['incomingResistance','incomingPenetration','incomingReduction','incomingVulnerability'])next[key]=Number(values.get(key)||0)/100;
+        if(!next.incomingElement)delete next.incomingElement;
         next.enemyEffectRes/=100;
         next.enemyDefenseBonus/=100;next.enemyMitigation/=100;
         if(values.has('editInitialStatuses'))next.initialDebuffs=state.members.filter(Boolean).flatMap(id=>{

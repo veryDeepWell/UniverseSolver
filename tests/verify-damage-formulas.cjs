@@ -10,7 +10,7 @@ const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=1e-8*Math.max
 const profile={...T.defaults('1106',D),hp:100000,baseHP:1000,atk:1000,baseAtk:500,speed:1,crit:0,critDamage:1,damageBonus:0,elementBonus:0,resPen:0,weaken:0,elation:0,breakEffect:0,policy:'basic'};
 const scenario={focus:'1106',targets:1,cycles:1,enemyLevel:0,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true};
 function probe(body,options={}){
- assert.ok(source.includes(marker));const context={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT};context.window=context;vm.createContext(context);
+ assert.ok(source.includes(marker));const context={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING};context.window=context;vm.createContext(context);
  vm.runInContext(source.replace(marker,marker.replace('runUlts();',"const a=actors[0];beginAction(a);a.actionKind='skill';"+body+";record(a,'Formula fixture end',0,'probe');runUlts();")),context);
  const result=context.HSR_TEAM.simulate(['1106'],{'1106':{...profile,...options.profile}},{...scenario,...options.scenario},D,true);
  const end=result.events.findIndex(e=>e.label==='Formula fixture end');assert.ok(end>=0);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-24",
-  "scope": "Independent foundation, action-clock and packet/provenance controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
+  "reviewedAt": "2026-12-26",
+  "scope": "Independent foundation, action-clock and packet/provenance and incoming damage controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
   "recordContract": {
     "required": [
       "id",
@@ -273,6 +273,30 @@
       "section": "AvatarSkillConfig, Avatar_Ellen_00_Ability, Avatar_Astra_00_Ability",
       "branch": "OSPRODWin4.8.0, 2026-12-24",
       "fact": "Levelled coefficients, hit splits and costs of Ellen and Astra."
+    },
+    "incoming-fu": {
+      "url": "https://hsr.keqingmains.com/fu-xuan/",
+      "section": "Damage distribution and mitigation",
+      "branch": "Live guide, checked 2026-12-26",
+      "fact": "Split before independent DEF, RES, mitigation and shields. Redirected damage is not a direct enemy attack on Fu Xuan."
+    },
+    "incoming-aven": {
+      "url": "https://www.prydwen.gg/star-rail/characters/aventurine",
+      "section": "Skill and talent",
+      "branch": "Live guide, checked 2026-12-26",
+      "fact": "Fortified Wager stacks up to twice its value. Direct attacks on shielded team members grant Blind Bet."
+    },
+    "rescue-48": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/tree/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar",
+      "section": "OnLimboWaitHeal, insert abilities and MAvatar_GlobalSkill_Castorice_DeathTime",
+      "branch": "OSPRODWin4.8.0, pinned release mirror",
+      "fact": "Self -80, teammate -70, account -69. Equal-priority ordering is not established by these values."
+    },
+    "moon-48": {
+      "url": "https://hsr.keqingmains.com/castorice/",
+      "section": "Global Passive",
+      "branch": "Live guide, checked 2026-12-26",
+      "fact": "Once per battle, all affected allies from one action. A positive HP change or receiving a shield averts delayed death."
     }
   },
   "controls": [
@@ -1193,6 +1217,106 @@
         "damage": 27600,
         "energy": 35,
         "sp": 3
+      }
+    },
+    {
+      "id": "INCOMING-DEF-95",
+      "status": "verified-control",
+      "debts": [
+        "F01"
+      ],
+      "sources": [
+        "incoming-fu"
+      ],
+      "implementation": [
+        "src/incoming.js:hit",
+        "src/team-engine.js:incomingHit",
+        "src/team-engine.js:resolveLethals"
+      ],
+      "test": "tests/verify-incoming.cjs",
+      "assumptions": [
+        "3000 HP, 1000 DEF, level 95 enemy, power 2150. No shields, RES or reduction."
+      ],
+      "derivation": "3000 - 2150 * 1150 / (1000 + 1150)",
+      "expected": {
+        "hp": 1850
+      }
+    },
+    {
+      "id": "INCOMING-MATRIX",
+      "status": "verified-control",
+      "debts": [
+        "F01",
+        "F14"
+      ],
+      "sources": [
+        "incoming-fu"
+      ],
+      "implementation": [
+        "src/incoming.js:hit",
+        "src/team-engine.js:incomingHit",
+        "src/team-engine.js:resolveLethals"
+      ],
+      "test": "tests/verify-incoming.cjs",
+      "assumptions": [
+        "1000 HP each, zero bonus HP, 0 and 1000 DEF, level 80 enemy. One direct hit."
+      ],
+      "derivation": "Target loses 1000 * 0.35 * 0.82. Fu Xuan loses 1000 * 0.65 * 0.82 * 0.5.",
+      "expected": {
+        "targetHP": 713,
+        "fuHP": 733.5
+      }
+    },
+    {
+      "id": "INCOMING-WAGER",
+      "status": "verified-control",
+      "debts": [
+        "F14"
+      ],
+      "sources": [
+        "incoming-aven"
+      ],
+      "implementation": [
+        "src/incoming.js:hit",
+        "src/team-engine.js:incomingHit",
+        "src/team-engine.js:resolveLethals"
+      ],
+      "test": "tests/verify-incoming.cjs",
+      "assumptions": [
+        "1000 DEF, level 10 skill. Two shielded allies including Aventurine in a separate three-hit area action."
+      ],
+      "derivation": "2 * (0.24 * 1000 + 320). Two attacked characters plus one extra for Aventurine.",
+      "expected": {
+        "cap": 1120,
+        "blindBet": 3
+      }
+    },
+    {
+      "id": "INCOMING-MOON",
+      "status": "verified-control",
+      "debts": [
+        "F15",
+        "F14"
+      ],
+      "sources": [
+        "rescue-48",
+        "moon-48"
+      ],
+      "implementation": [
+        "src/incoming.js:hit",
+        "src/team-engine.js:incomingHit",
+        "src/team-engine.js:resolveLethals"
+      ],
+      "test": "tests/verify-incoming.cjs",
+      "assumptions": [
+        "Two active allies including Castorice. Neither has a personal or party rescue."
+      ],
+      "derivation": "Both receive lethal damage in a single action. The shared insert sets each HP value to 1.",
+      "expected": {
+        "hp": [
+          1,
+          1
+        ]
       }
     }
   ]

@@ -73,7 +73,7 @@ async function main(){
   for(const file of walk('scripts/fixtures'))if(file.endsWith('.json')){const value=JSON.parse(read(file));check(value&&typeof value==='object',file+': fixture object');finite(value,file);if(value.stationTags)check(new Set(value.stationTags).size===value.stationTags.length,file+': duplicate roster tags');}
  }else if(mode==='load-order'){
   const context={console,URL,TextEncoder,TextDecoder,setTimeout,clearTimeout};context.window=context;vm.createContext(context);const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);for(const file of scripts){if(['src/app.js','src/planner.js'].includes(file))continue;vm.runInContext(read(file),context,{filename:file,timeout:30000});}
-  for(const name of ['HSR_DATA','HSR','HSR_TEAM','HSR_EQUIPMENT','HSR_PHENOMENA'])check(!!context[name],'Missing browser global '+name);
+  for(const name of ['HSR_DATA','HSR','HSR_TEAM','HSR_INCOMING','HSR_EQUIPMENT','HSR_PHENOMENA'])check(!!context[name],'Missing browser global '+name);
  }else if(mode==='source-urls'){
   const evidence=JSON.parse(read('data/mechanics-evidence.json'));const urls=new Set(Object.values(evidence.sources).map(s=>s.url));for(const file of walk('docs').filter(f=>f.endsWith('.md')))for(const m of read(file).matchAll(/https?:\/\/[^\s)<>"`]+/g))urls.add(m[0]);
   const list=[...urls];console.log('Checking '+list.length+' unique URLs; HTTP failures include blocks/rate limits, not necessarily missing content.');let next=0;

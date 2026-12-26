@@ -8,6 +8,8 @@
 
 [Два сбоя до обновления](BASELINE-2026-12.md) исправлены. Для быстрой проверки секции 07 и 4.8 использовать `node tester.cjs --test verify-prebattle,verify-status-control,verify-reaction-context,verify-release48`. Ожидания выводить независимо от результата симуляции. События проверять по типу, участнику и параметрам. [Охват выпуска](RELEASE-4.8.md).
 
+Для [секции 08](SECTION-08.md) использовать `node tester.cjs --test verify-incoming,verify-status-control,verify-counter-queue,verify-encounter-replay,verify-foundations,verify-planner-build`. Сверка групп спасения с неизменяемым снимком 4.8 запускается отдельно через `node scripts/audit-incoming.cjs`. Скрипт проверяет семь конфигураций и не устанавливает порядок двух эффектов с одинаковым приоритетом.
+
 ## Запуск
 
 Нужен **Node.js 20 или новее**. Никаких `npm install` и серверов. Открой терминал в папке проекта и выполни:

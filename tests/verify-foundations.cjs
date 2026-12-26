@@ -53,13 +53,13 @@ try{T.packetRules.targets=()=>[0];assert.throws(()=>T.replayBattle(replay,D),/и
 const reordered=Object.fromEntries(Object.entries(D).reverse());
 assert.deepEqual(T.battleIdentity(reordered),T.battleIdentity(D),'Object key order must not affect identity');
 // Reinstall the actual source with one changed private helper and same version.
-const context=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS});context.window=context;
+const context=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS,HSR_INCOMING});context.window=context;
 const equipmentSource=fs.readFileSync(path.join(__dirname,'../src/equipment-effects.js'),'utf8');
 vm.runInContext(equipmentSource.replace('expires:actor.turn+turns','expires:actor.turn+turns+1'),context);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8'),context);
 assert.throws(()=>context.HSR_TEAM.replayBattle(replay,D),/изменились/);
 // Windows and GitHub Pages may check out identical code with CRLF or LF.
-const portableContext=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS});portableContext.window=portableContext;
+const portableContext=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS,HSR_INCOMING});portableContext.window=portableContext;
 vm.runInContext(equipmentSource.replace(/\r?\n/g,'\r\n'),portableContext);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8').replace(/\r?\n/g,'\r\n'),portableContext);
 assert.equal(JSON.stringify(portableContext.HSR_TEAM.battleIdentity(D)),JSON.stringify(T.battleIdentity(D)));

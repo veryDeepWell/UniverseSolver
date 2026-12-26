@@ -8,7 +8,7 @@ assert.ok(source.includes(marker));
 // Inject only test setup, then exercise the production hit/damage functions.
 // These are deliberately synthetic controls, not claimed in-game skill data.
 function probe(body,{ids=['1106'],profiles={},scenario={},choices}={}){
-  const context=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT});context.window=context;
+  const context=vm.createContext({HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_INCOMING});context.window=context;
   vm.runInContext(source.replace(marker,marker.replace('runUlts();',body+';runUlts();')),context);
   const stats=Object.fromEntries(ids.map(id=>[id,{...T.defaults(id,D),hp:100000,baseHP:1000,atk:1000,baseAtk:500,crit:0,critDamage:1,speed:1,policy:'basic',...profiles[id]}]));
   let cursor=0;
