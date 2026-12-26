@@ -9,7 +9,7 @@
   const number = (value, digits = 2) => H.number(value, digits);
   const steps = {
     team: ['Кого взять к персонажу?', 'Собери команду вокруг героя.'],
-    build: ['Как собрать героя в этой команде?', 'Сравни сеты и конусы в выбранном составе.'],
+    build: ['Билд персонажа', 'Выбери героя для просмотра статов. В полном составе можно сравнить сеты и конусы.'],
     relics: ['К каким статам стремиться?', 'Определи приоритеты и проверь свои реликвии.'],
     improve: ['Где докачать готовую команду?', 'Найди ближайшее улучшение для выбранного уровня.']
   };
@@ -170,18 +170,28 @@
   const relicIcon = id => catalogButton('relics',id,`<img src="${asset(D.relic_sets[id].icon)}" alt="">`,D.relic_sets[id].name);
   const coneIcon = id => catalogButton('cones',id,`<img src="${asset(D.light_cones[id].icon)}" alt="">`,D.light_cones[id].name);
   const coneBadge = cone => cone?coneIcon(cone.id)+coneLabel(cone):coneLabel(cone);
+  const characterInfo = id => `<button type="button" class="plan-info" data-open-catalog="characters"
+    data-record="${id}" aria-label="Открыть в базе: ${esc(name(id))}" title="Карточка персонажа" aria-haspopup="dialog">
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.5v2"/>
+    </svg></button>`;
   function context() {
-    const editing = step === 'team' || !complete();
+    const editing = step === 'team';
     return `<section class="plan-panel plan-context" aria-labelledby="plan-lineup">
-      <div class="plan-panel-head"><h2 id="plan-lineup">Состав команды</h2>${editing ? '' : '<a href="#plan/team">Изменить состав →</a>'}</div>
+      <div class="plan-panel-head"><h2 id="plan-lineup">Состав команды</h2>${editing || !members().length ? '' : '<a href="#plan/team">Изменить состав →</a>'}</div>
       <div class="plan-lineup">${Array.from({length:4}, (_, i) => {
         const id = state.members[i];
-        if (!id && !editing) return '';
-        const selected = id && hero() === id;
-        return `<div class="plan-member-card">${id?characterIcon(id):''}<button type="button" class="plan-member" data-action="${editing ? 'slot-'+i : 'hero-'+id}"
-          ${!editing ? `aria-pressed="${Boolean(selected)}"` : ''} aria-label="${editing ? 'Место '+(i+1)+': ' : 'Выбрать героя: '}${id ? esc(name(id)) : 'Добавить героя'}">
-          ${id ? '' : '<span class="plan-empty-slot" aria-hidden="true">+</span>'}
-          <strong>${id ? esc(name(id)) : 'Добавить героя'}</strong><small>${i === 0 ? 'Получает адресные бафы' : 'Место '+(i+1)}</small></button></div>`;
+        const picking = editing || !id;
+        const label = id ? esc(name(id)) : 'Добавить героя';
+        const slot = 'Место '+(i+1);
+        return `<div class="plan-member-card">
+          <button type="button" class="plan-member" data-action="${picking ? 'slot-'+i : 'hero-'+id}"
+            ${picking ? 'aria-haspopup="dialog"' : `aria-pressed="${hero()===id}"`}
+            aria-label="${picking ? slot+': ' : 'Выбрать героя: '}${label}">
+            ${id ? portrait(id) : '<span class="plan-empty-slot" aria-hidden="true">+</span>'}
+            <span class="plan-member-label"><strong>${label}</strong>
+              <small>${id && !i ? 'Цель усилений' : slot}</small></span>
+          </button>${id ? characterInfo(id) : ''}</div>`;
       }).join('')}</div>
       <details class="plan-settings"><summary>Условия боя · ${state.scenario.encounter==='gepard'?'Гепард':state.scenario.targets+' цел.'} / ${state.scenario.cycles} ц.</summary>
         <form data-form="scenario" class="plan-fields">
@@ -274,11 +284,64 @@
       ${button('Открыть запись боя','open-replay')}
       ${complete() ? button('Сравнить урон состава','search-team') : ''}</div></section>`;
   }
+  function buildOverview(id, catalog = false) {
+    const saved = state.builds[id];
+    const sample = reference(id,true,saved?.boots || state.boots[id],saved?.speedBudget);
+    const mains = sample.items.slice(2).map((item,i) => {
+      const affix = O.mainAffixes(D,item.slot).find(a=>a.property===item.main);
+      const percent = D.properties[item.main]?.percent;
+      const value = (affix.base+item.level*affix.step)*(percent?100:1);
+      const label = item.main==='SPRatioBase' ? 'Восст. энергии' : propertyName(item.main);
+      return `<div><dt>${slots[i+2]}</dt><dd>${label}<strong>${number(value,2)}${percent?'%':''}</strong></dd></div>`;
+    }).join('');
+    const cone = saved?.cone?.id || signatures[id];
+    const sets = catalog && saved?.pack ? Object.entries(G.counts(saved.pack)).map(([key,count])=>
+      `${count} × ${esc(D.relic_sets[key].name)}`).join(' · ') : '';
+    const canJoin = !complete() && T.compatible([...members(),id]);
+    const inTeam = members().includes(id);
+    return `<div class="build-overview">
+      <div class="build-caption">Основные характеристики · 5★ +15</div>
+      <dl class="build-mains">${mains}</dl>
+      ${id==='1515' ? astraTraceHint() : ''}
+      ${cone ? `<div class="build-cone">${catalog ? `<img src="${asset(D.light_cones[cone].icon)}" alt="">` : coneIcon(cone)}
+        <div><small>${saved?.cone ? 'Выбранный конус' : 'Сигнатурный конус'}</small>
+        <strong>${saved?.cone ? coneLabel(saved.cone) : esc(D.light_cones[cone].name)}</strong></div></div>` : ''}
+      ${sets ? `<p>Сохранённые наборы · ${sets}</p>` : ''}
+      ${catalog && saved && (!inTeam || saved.signature!==buildSignature(id)) ? '<p>Билд сохранён для других условий боя.</p>' : ''}
+      <small>${saved ? 'Основные статы из шаблона сохранённого билда.' : 'Стартовый вариант по роли героя. Сеты и конусы сравниваются в бою с полным составом.'}</small>
+      ${catalog && (inTeam || canJoin) ? `<button type="button" class="primary" data-plan-build>
+        ${inTeam?'Открыть в планировщике':'Добавить в состав и открыть билд'} →</button>` : ''}
+    </div>`;
+  }
+  function astraTraceHint() {
+    const trace=D.character_skill_trees['1515101'];
+    const [,base,step,bonus,cap]=trace.params[0];
+    const threshold=base+step*Math.round(cap/bonus);
+    return `<p class="build-hint">${esc(trace.name)} · за каждые ${step} силы атаки сверх ${number(base,0)}
+      Астра получает +${number(bonus*100)}% крит. урона. Максимум +${number(cap*100)}% при ${number(threshold,0)} силы атаки в бою.</p>`;
+  }
+  function openBuild(id) {
+    if (!members().includes(id)) {
+      if (complete() || !T.compatible([...members(),id])) return;
+      state.members.push(id);
+      state.pool=state.pool.filter(member=>member!==id);
+    }
+    state.hero=id;
+    save();
+    go('build');
+  }
   function buildPage() {
     const id = hero();
-    if (!complete()) return emptyTeam('Заполни состав, чтобы сравнить билды в одном бою.');
+    if (!id) return `<section class="plan-panel">${button('Выбрать героя для билда','slot-0',true)}</section>`;
     const saved = state.builds[id];
-    return `<section class="plan-panel"><h2>Билд · ${esc(name(id))}</h2>
+    const overview = `<section class="plan-panel"><h2>Билд · ${esc(name(id))}</h2>
+      ${buildOverview(id)}
+      ${saved?.pack ? packLabel(saved.pack,id) : ''}
+      ${saved?.speedBudget!==undefined ? `<p class="plan-muted">${number(saved.profile.speed)} SPD до бонусов сетов · ${saved.speedBudget} средних роллов скорости</p>` : ''}
+      ${saved && saved.signature !== buildSignature(id) ? '<p class="plan-muted">Билд рассчитан для других условий. Пересчитай подбор.</p>' : ''}
+    </section>`;
+    if (!complete()) return overview;
+    return `${overview}<section class="plan-panel"><h2>Подбор в бою</h2>
       <div class="plan-actions">${button('Подобрать ротацию','search-rotation')}${state.scenario.rotation?button('Вернуть автоматическую ротацию','reset-rotation'):''}</div>
       <details class="plan-settings"><summary>Скорость и экипировка состава</summary>
         <p class="plan-muted">Поиск по бюджетам скорости, выбранным конусам и сетам. В бою проверяются реальные ходы и продвижения.</p>
@@ -294,9 +357,6 @@
         <button type="button" data-action="build-sets" aria-pressed="${buildTab==='sets'}">Артефакты</button>
         <button type="button" data-action="build-cones" aria-pressed="${buildTab==='cones'}">Конус</button>
       </div>
-      ${saved ? `<div class="plan-saved"><strong>Выбранный билд</strong>${packLabel(saved.pack)}<small>${coneBadge(saved.cone)}</small>
-        ${saved.speedBudget!==undefined?`<small>${number(saved.profile.speed)} SPD до бонусов сетов · ${saved.boots==='speed'?'обувь на скорость':'обувь на основной стат'} · ${saved.speedBudget} средних роллов скорости</small>`:''}
-        ${saved.signature !== buildSignature(id) ? '<small>Этот билд рассчитан с другими условиями. Пересчитай подбор.</small>' : ''}</div>` : ''}
       ${buildTab==='cones' ? conePage(id) : setForm(id,saved)}
       ${comparisonForm(id,saved)}
       </section>`;
@@ -828,18 +888,25 @@
     const pool = index===null;
     const draft = new Set(state.pool);
     const modal = dialog(pool ? 'Пул доступных героев' : 'Выбрать персонажа',
-      `<label>Поиск по имени<input type="search" data-picker-search autofocus></label>
-      <div class="plan-fields">
+      `<label>Поиск по имени<input type="search" data-picker-search placeholder="Имя на русском или английском" autofocus></label>
+      <div class="plan-fields plan-picker-filters">
         <label>Путь<select data-picker-path><option value="">Все пути</option>${Object.entries(D.paths).filter(([,path])=>path.name).map(([id,path])=>`<option value="${id}">${esc(path.name)}</option>`).join('')}</select></label>
         <label>Элемент<select data-picker-element><option value="">Все элементы</option>${Object.entries(D.elements).map(([id,element])=>`<option value="${id}">${esc(element.name)}</option>`).join('')}</select></label>
         <label>Редкость<select data-picker-rarity><option value="">Любая</option><option value="4">4★</option><option value="5">5★</option></select></label>
         ${pool?'<label class="plan-check"><input type="checkbox" data-picker-selected> Только выбранные</label>':''}
       </div>
+      <div class="plan-picker-summary" role="status" data-picker-summary></div>
       <div class="plan-picker" data-picker></div>
       <div class="plan-actions">${pool ? '<button type="button" data-picker-save class="plan-primary">Сохранить пул</button><button type="button" data-picker-clear>Очистить выбор</button>' : state.members[index] ? '<button type="button" data-picker-clear>Освободить место</button>' : ''}</div>`);
     const input = modal.querySelector('[data-picker-search]');
     const grid = modal.querySelector('[data-picker]');
-    const options = supported.filter(id => !state.members.some((other,i) => other===id && i!==index));
+    const others = state.members.filter((_,i)=>i!==index);
+    const options = supported.filter(id => !others.includes(id) && (pool || T.compatible([...others,id])));
+    const summary = modal.querySelector('[data-picker-summary]');
+    function updateSummary() {
+      summary.textContent = 'Найдено: '+grid.querySelectorAll('[data-pick]').length+
+        (pool ? ' · В пуле: '+draft.size : '');
+    }
     const names = id => `${name(id)} ${D.paths[D.characters[id].path]?.name||''} ${D.english_names?.[id]||''}`.toLocaleLowerCase('ru');
     function filter() {
       const query = input.value.trim().toLocaleLowerCase('ru');
@@ -851,10 +918,17 @@
           (!rarity||String(c.rarity)===rarity)&&(!selected||draft.has(id));
       }).map(id=>{
         const c=D.characters[id], pathName=D.paths[c.path]?.name, elementName=D.elements[c.element]?.name;
-        return `<div class="plan-member-card">${characterIcon(id)}<button type="button" class="plan-member" data-pick="${id}" ${pool ? `aria-pressed="${draft.has(id)}"` : ''}>
-          <span class="plan-picker-art"><span class="plan-picker-badge" title="${esc(pathName)}">${icon('path',c.path)}</span><span class="plan-picker-badge" title="${esc(elementName)}">${icon('element',c.element)}</span></span>
-          <strong>${esc(name(id))}</strong><small>${esc(pathName)} · ${esc(elementName)}</small></button></div>`;
-      }).join('') || '<p>Персонажи не найдены.</p>';
+        return `<div class="plan-member-card">
+          <button type="button" class="plan-member" data-pick="${id}"
+            ${pool ? `aria-pressed="${draft.has(id)}"` : id===state.members[index] ? 'aria-current="true"' : ''}>
+            <span class="plan-picker-art">${portrait(id)}
+              <span class="plan-picker-badges" aria-hidden="true">${icon('path',c.path)}${icon('element',c.element)}</span>
+            </span>
+            <strong>${esc(name(id))}</strong><small>${esc(pathName)} · ${esc(elementName)}</small>
+          </button>${characterInfo(id)}</div>`;
+      }).join('') || '<p>Нет совпадений. Измени имя или фильтры.</p>';
+      grid.scrollTop=0;
+      updateSummary();
     }
     grid.onclick = event => {
       const btn = event.target.closest('[data-pick]');
@@ -865,6 +939,7 @@
         else draft.add(id);
         btn.setAttribute('aria-pressed',String(draft.has(id)));
         if(modal.querySelector('[data-picker-selected]')?.checked)filter();
+        else updateSummary();
       } else {
         try { chooseMember(index,id); }
         catch (error) { modal.querySelector('[data-dialog-error]').textContent = error.message; }
@@ -1186,7 +1261,11 @@
       }
       else if (action==='rolls') showRolls();
       else if (action==='improve') improvements();
-      else if (action.startsWith('hero-')) { state.hero=action.slice(5); save(); show(step); }
+      else if (action.startsWith('hero-')) {
+        state.hero=action.slice(5); save();
+        if(step==='home')go('build');
+        else {show(step);root.querySelector(`[data-action="hero-${hero()}"]`)?.focus({preventScroll:true});}
+      }
       else if (action.startsWith('item-slot-')) { itemSlot=action.slice(10); show(step); }
       else if (action.startsWith('stats-')) statEditor(action.slice(6));
       else if (action.startsWith('reset-stats-')) { delete state.actual[action.slice(12)]; save(); show(step); }
@@ -1304,5 +1383,6 @@
       else live(error.message);
     }
   });
-  window.USPlan = {show, stop, start, eidolonTable, supports:id => Boolean(T.models[id])};
+  window.USPlan = {show, stop, start, buildOverview, openBuild, eidolonTable,
+    supports:id => Boolean(T.models[id]), startsNewTeam:id => members().length>0 && !members().includes(id)};
 })();

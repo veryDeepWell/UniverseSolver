@@ -124,21 +124,29 @@ function bindCharacterTabs(){
 function characterDetail(c){
   const saved=profiles[c.id],level=Math.max(1,Math.min(80,Number(saved?.level)||80));
   const tabs=[['kit','Кит'],['traces','Следы'],['eidolons','Эйдолоны'],['stats','Характеристики'],['ex','EX-эйдолоны']];
+  if(window.USPlan.supports(c.id))tabs.splice(1,0,['build','Билд']);
   const extra=S.characters[c.id],exEntries=S.ex_eidolons[c.id]||[];
   const enhanced=window.HSR_TEAM.catalogNovaflare.has(c.id),prefix=enhanced?'1'+c.id:c.id;
   $('#detail-content').innerHTML=`<div class="character-tabs" role="tablist" aria-label="Информация о персонаже">${tabs.map(([id,label],i)=>`<button type="button" role="tab" id="tab-${id}" data-character-tab="${id}" aria-selected="${i===0}" aria-controls="panel-${id}" tabindex="${i===0?0:-1}">${label}${id==='ex'&&!exEntries.length?'<span class="soon-dot" aria-label="Данные не добавлены"></span>':''}</button>`).join('')}</div>
   <section role="tabpanel" id="panel-kit" aria-labelledby="tab-kit">${enhanced?'<p class="data-meta">Кит Novaflare</p>':window.HSR_TEAM.novaflareModels.has(c.id)?'<p class="data-meta">Здесь показан исходный кит. В подборе команды и билда применяется Novaflare.</p>':''}${extra?.summary?textBlock('Механика',extra.summary):''}<div class="kit-resource">${extra?`${esc(extra.resource)}${extra.cost==null?'':` · ${extra.cost}`}`:c.max_sp==null?'Особый ресурс сверхспособности':`Ресурс сверхспособности · ${esc(c.max_sp)}`}</div><div id="skills"></div></section>
+  <section role="tabpanel" id="panel-build" aria-labelledby="tab-build" hidden></section>
   <section role="tabpanel" id="panel-traces" aria-labelledby="tab-traces" hidden><div id="traces"></div></section>
   <section role="tabpanel" id="panel-eidolons" aria-labelledby="tab-eidolons" hidden><p class="data-meta">E1–E6. Описания эффектов; значения в ките выбираются независимо.</p><div id="ranks"></div></section>
   <section role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden>${levelControls(level)}<form id="profile-form"><div class="fields"><label>Эйдолоны<select name="eidolon">${Array.from({length:7},(_,i)=>`<option value="${i}" ${i===Number(saved?.eidolon||0)?'selected':''}>E${i}</option>`).join('')}</select></label><button class="primary" type="submit">Сохранить профиль ↗</button></div><p id="save-status" role="status"></p></form></section>
   <section role="tabpanel" id="panel-ex" aria-labelledby="tab-ex" hidden>${exEntries.length?exEntries.map(e=>textBlock(e.name,e.description)+`<a class="fact-source" href="${esc(e.source)}" target="_blank" rel="noreferrer">Источник ↗</a>`).join(''):'<div class="ex-empty"><h3>EX-эйдолоны</h3><p>Для этого персонажа EX-эйдолоны ещё не добавлены в каталог.</p></div>'}</section>`;
   bindCharacterTabs();
   if(window.USPlan.supports(c.id)){
+    const build=$('#panel-build');
+    build.innerHTML=window.USPlan.buildOverview(c.id,true);
+    build.querySelector('[data-plan-build]')?.addEventListener('click',()=>{
+      $('#profile').close();
+      window.USPlan.openBuild(c.id);
+    });
     const start=document.createElement('button');
     start.type='button';
     start.className='primary optimize-character';
-    start.textContent='Подобрать команду для персонажа →';
-    start.addEventListener('click',()=>window.USPlan.start(c.id));
+    start.textContent=window.USPlan.startsNewTeam(c.id) ? 'Заменить текущий состав и начать с этого героя →' : 'Подобрать команду для персонажа →';
+    start.addEventListener('click',()=>{ $('#profile').close();window.USPlan.start(c.id); });
     $('#detail-content').prepend(start);
   }
   bindStats(D.character_promotions[c.id]);
