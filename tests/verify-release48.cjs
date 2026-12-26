@@ -126,7 +126,7 @@ const ids=[ellen,astra,'1106','1217'];
 const p=Object.fromEntries(ids.map(id=>[id,O.farmReference(id,R.archetype(id,D),D).profile]));
 const scene={...scenario,focus:ellen,energyPercent:100,targets:3,toughness:120,cycles:2};
 const input=T.battleInput(ids,p,scene,D);
-assert.equal(input.battleVersion,'55');
+assert.equal(input.battleVersion,'56');
 assert.equal(input.dataVersion,'universesolver-catalog-4.8');
 const replay=T.replayBattle(JSON.parse(JSON.stringify(input)),D);
 assert.deepEqual(replay.events,T.simulate(ids,p,scene,D,true).events);

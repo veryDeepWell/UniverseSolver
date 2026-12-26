@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-27",
-  "scope": "Independent foundation, action-clock packet/provenance, incoming damage, resources and enemy wave controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
+  "scope": "Independent foundation, action-clock packet/provenance, incoming damage, resources, enemy waves and companion controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
   "recordContract": {
     "required": [
       "id",
@@ -22,6 +22,30 @@
     "rule": "Expected values must be derived independently of simulator output. A positive example does not certify untested boundary cases. Record source branch/version and reviewed date."
   },
   "sources": {
+    "servants-11": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarServantConfig.json",
+      "section": "ServantID 11402–18007",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Seven rows reference skill parameters for HP and speed. Special HP pools and targeting require additional rules."
+    },
+    "skills-11": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarSkillConfig.json",
+      "section": "SkillCategory Skill, SkillEffect, including AvatarSkillConfigLD",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "AoEAttack is the release category for multi-target skills. 151002 is Support. Relic timing is not specified here."
+    },
+    "replay-11": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_Cerydra_00_Ability.json",
+      "section": "GlobalTemplates, MCommon_Windfury",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "The promoted target receives _ReplaySkill=1. See also 141202 for the enemy target and six-charge threshold."
+    },
+    "joint-11": {
+      "url": "https://www.hoyolab.com/article/37303395",
+      "section": "Aglaea, joint basic attack",
+      "branch": "Community guide, reviewed 2026-12-27",
+      "fact": "Owner and Garmentmaker attack together. Individual downstream triggers require separate controls."
+    },
     "stage15-10": {
       "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/StageConfig.json",
       "section": "StageID 30001151, ChallengeMazeConfig ID 15, side 1",
@@ -366,6 +390,90 @@
     }
   },
   "controls": [
+    {
+      "id": "COMPANIONS-BASE",
+      "status": "verified-control",
+      "debts": [
+        "C04"
+      ],
+      "sources": [
+        "servants-11",
+        "skills-11"
+      ],
+      "implementation": [
+        "src/team-engine.js:companionRules",
+        "src/team-engine.js:spawnMemory"
+      ],
+      "test": "tests/verify-companions.cjs",
+      "assumptions": [
+        "E0 Aglaea and Remembrance Trailblazer. HP 3000, speed 30, no external buffs."
+      ],
+      "derivation": "Garmentmaker: 3000 × 0.66 + 720 and 30 × 0.35. Mem: 3000 × 0.80 + 640 and fixed speed 130.",
+      "expected": {
+        "garmentmaker": [
+          2700,
+          10.5
+        ],
+        "mem": [
+          3040,
+          130
+        ]
+      }
+    },
+    {
+      "id": "COMPANIONS-REPLAY",
+      "status": "verified-control",
+      "debts": [
+        "C02",
+        "C03"
+      ],
+      "sources": [
+        "skills-11",
+        "replay-11"
+      ],
+      "implementation": [
+        "src/team-engine.js:coup",
+        "src/team-engine.js:mirroredSkill"
+      ],
+      "test": "tests/verify-companions.cjs",
+      "assumptions": [
+        "Military Merit with six charges. SP 3. No Ode, E0."
+      ],
+      "derivation": "151302 attacks enemies. One replay, one paid cast, charge resets by six and original gives one. 151002 targets allies.",
+      "expected": {
+        "waveCopies": 1,
+        "waveSP": 2,
+        "waveCharge": 1,
+        "himekoCopies": 0
+      }
+    },
+    {
+      "id": "COMPANIONS-JOINT",
+      "status": "needs-verification",
+      "debts": [
+        "C05",
+        "C06"
+      ],
+      "sources": [
+        "joint-11",
+        "servants-11"
+      ],
+      "implementation": [
+        "src/team-engine.js:beginJointMemoryHalf",
+        "src/team-engine.js:waveAction",
+        "src/equipment-effects.js:modifiers"
+      ],
+      "test": "tests/verify-companions.cjs",
+      "assumptions": [
+        "Enhanced basic, one enemy, Concierto active, owner is Debt Collector. No extra actions."
+      ],
+      "derivation": "Two attackers each trigger Robin once. Only the owner has Jade's status. The pair is one use for action-based credits. Pending a client trace.",
+      "expected": {
+        "robinEnergy": 4,
+        "jadeCharges": 1,
+        "waveActionCredits": 1
+      }
+    },
     {
       "id": "SECTION-10-WAVES",
       "status": "verified-control",

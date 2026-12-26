@@ -95,7 +95,7 @@
     if(has(actor,'124',4)&&actor.eq.startSpeed!==undefined)r.crit+=actor.eq.startSpeed<95?.32:actor.eq.startSpeed<110?.2:0;
     if(has(actor,'130',4)&&actor.eq.startSpeed!==undefined)r.crit+=actor.eq.startSpeed>=160?.18:actor.eq.startSpeed>=120?.1:0;
     if(has(actor,'314')&&actors.some(a=>a!==actor&&data.characters[a.id].path===data.characters[actor.id].path))r.crit+=.12;
-    if(!forMemo&&has(actor,'318')&&(['1204','1112'].includes(actor.id)||(actor.id==='1222'&&actor.fuyuanActive)||(actor.id==='1414'&&actor.dragonActive)||actor.memoryActive))r.critDamage+=.32;
+    if(!forMemo&&has(actor,'318')&&root.HSR_TEAM.companionRules.hasSummon(actor))r.critDamage+=.32;
     if(has(actor,'321'))r.damage+=Math.min(3,Math.max(0,4-allyCount))*.12+Math.min(4,Math.max(0,allyCount-4))*.09;
     if(has(actor,'328'))r.damage+=Math.min(.32,Math.max(0,(data.characters[actor.id].max_sp||0)-200)*.002);
     if(active(actor,'pioneer'))r.crit+=.04;
