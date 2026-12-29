@@ -35,7 +35,8 @@ close(meiHigh.initialStats['1105'].speed,60);close(meiHigh.initialStats['1303'].
 const lowBasic=meiLow.events.find(e=>e.actor==='1105'&&e.kind==='attack'),highBasic=meiHigh.events.find(e=>e.actor==='1105'&&e.kind==='attack');
 close(highBasic.damage/lowBasic.damage,1.68/1.32);
 const meiFraction=fight(['1105','1303'],{'1105':{speed:50},'1303':{breakEffect:1.53}},{cycles:2});
-close(meiFraction.events.find(e=>e.actor==='1105'&&e.kind==='attack').damage,1000*1.638);
+// 173% in combat gives five complete 10% increments above 120%.
+close(meiFraction.events.find(e=>e.actor==='1105'&&e.kind==='attack').damage,1000*(1+.32+5*.06));
 const station={cavern:['103','103','103','103'],planar:'301'};
 const threshold=fight(['1105','1303'],{'1105':{speed:110,equipment:station}},{cycles:1});
 close(threshold.initialStats['1105'].speed,120);close(threshold.initialStats['1105'].atk,1120);

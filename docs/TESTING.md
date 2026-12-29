@@ -8,6 +8,12 @@
 
 [Два сбоя до обновления](BASELINE-2026-12.md) исправлены. Для быстрой проверки секции 07 и 4.8 использовать `node tester.cjs --test verify-prebattle,verify-status-control,verify-reaction-context,verify-release48`. Ожидания выводить независимо от результата симуляции. События проверять по типу, участнику и параметрам. [Охват выпуска](RELEASE-4.8.md).
 
+Для [секции 14](SECTION-14.md) использовать `node tester.cjs --test verify-relics-14-01,verify-relic-audit,check-evidence`. Сверка с локальным снимком 4.8 запускается отдельно командой `node scripts/audit-relics-14.cjs`.
+
+Для [секции 13](SECTION-13.md) использовать `node tester.cjs --test verify-roster-13-01,verify-roster-13-02,verify-roster-13-03,verify-roster-13-04,verify-roster-13-05,verify-roster-13-06,verify-roster-13-07,verify-roster-13-08,verify-roster-13-09,verify-roster-13-10,verify-resources,verify-five-stars,verify-release48,verify-team-goals`. Числовые строки каталога и прибавки рангов сверяет `node scripts/audit-roster-13.cjs`. В локальном снимке для сверки нужны также `AvatarServantConfig.json` и `AvatarServantSkillConfig.json`. Без аргумента скрипт обращается к закреплённому релизу.
+
+Для [секции 12](SECTION-12.md) использовать `node tester.cjs --test verify-techniques,verify-prebattle,verify-encounters,verify-planner-build,verify-release48,verify-resources`. Сверка с релизом запускается отдельно через `node scripts/audit-techniques.cjs`. При наличии локального снимка передай `artifacts/test-results/raw48` первым аргументом.
+
 Для [секции 11](SECTION-11.md) использовать `node tester.cjs --test verify-companions,verify-fourth-ten,verify-sixth-ten,verify-relic-audit,verify-resources,verify-encounter-replay`. Релизная сверка выполняется отдельно через `node scripts/audit-companions.cjs` или с локальным каталогом `artifacts/test-results/raw48` первым аргументом.
 
 Для [секции 10](SECTION-10.md) использовать `node tester.cjs --test verify-encounters,verify-encounter-replay,verify-planner-build,verify-prebattle,verify-resources,verify-incoming,verify-hit-packets,verify-break-lifecycle,verify-team-goals`. Независимая сверка релизных таблиц и решений Гепарда запускается через `node scripts/audit-encounters.cjs`. При наличии локального снимка передай каталог `artifacts/test-results/raw48` первым аргументом. В обычный прогон сеть не входит.

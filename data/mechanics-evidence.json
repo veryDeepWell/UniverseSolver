@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-27",
-  "scope": "Independent foundation, action-clock packet/provenance, incoming damage, resources, enemy waves and companion controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
+  "reviewedAt": "2026-12-28",
+  "scope": "Independent foundation, action-clock packet/provenance, incoming damage, resources, enemy waves, companions, techniques and selected roster and relic controls. Individual skill coverage is tracked separately; these controls do not certify all kits.",
   "recordContract": {
     "required": [
       "id",
@@ -22,6 +22,150 @@
     "rule": "Expected values must be derived independently of simulator output. A positive example does not certify untested boundary cases. Record source branch/version and reviewed date."
   },
   "sources": {
+    "cavern-14": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/RelicSetSkillConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-28",
+      "section": "101-110, cross-checked with Equip_RelicAbility and RelicAbility via scripts/audit-relics-14.cjs",
+      "fact": "Ability51041 uses OnBeforeSkillUse, Ability51051 uses OnAfterBeingAttacked and Ability51061 applies HealHP in OnPhase1."
+    },
+    "ashveil-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-28",
+      "section": "150401, MAvatar_Ashveil_00_Rank01_DamageTakenAdd",
+      "fact": "While Ashveil is on the field, E1 increases enemy damage taken by 24%, rising to 36% at or below half HP."
+    },
+    "robins-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Servant/Servant_RobinSServant_00_Ability.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-28",
+      "section": "Servant_RobinSServant_00_Skill01_Phase02, MServant_RobinSServant_00_Rank01_DamageRecord, RobinS_Rank01_HighestHPEnemy",
+      "fact": "The listener accepts avatar and servant hits excluding true damage. After the AoE, select one living enemy with the highest current HP."
+    },
+    "servants-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarServantSkillConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-28",
+      "section": "1800701, 1800703, 1800707, 1141503, 1151203, 1141301",
+      "fact": "Memosprite parameters use level 6 and the owner's explicit skill level bonuses. Mem deals four bounces followed by an area hit."
+    },
+    "field-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-28",
+      "section": "140701, 140801, 141301",
+      "fact": "Castorice E1 uses target HP thresholds of 80% and 50%. Phainon E1 gains 1.5 percentage points of base speed transfer per enemy defeated up to 84%. Evernight E1 scales memosprite damage with enemy count."
+    },
+    "targets-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-28",
+      "section": "110201, 1110201, 120901, 121201, 1121201, 122401",
+      "fact": "Both Seele E1 variants gain 15% CRIT Rate at or below 80% target HP. Only Novaflare also ignores 20% DEF."
+    },
+    "trailblazer-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "800101, 800102, 800504",
+      "fact": "Destruction E1 grants 10 extra energy once per killing ultimate. E2 heals 5% ATK on attacking a physically weak enemy. Harmony E4 requires the owner on the field."
+    },
+    "herta-e2": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "101302, MAvatar_Herta_SkillRank02_CriticalChance",
+      "fact": "Each talent trigger grants 3 percentage points of CRIT Rate, up to 5 stacks."
+    },
+    "luocha-e2": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "120302, Avatar_Luocha_00_Skill02_AddHealRatio",
+      "fact": "Below half HP the skill gains 30% outgoing healing. At or above half HP it grants a shield."
+    },
+    "dot-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarSkillConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "130704, 1130704",
+      "fact": "At 7 stacks original Arcana ignores 20% DEF on turn-start damage. Novaflare removes the threshold."
+    },
+    "debt-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_Nihilux_10_Ability.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "SkillAeon, DirtyHP, OnHPChange, OnBeforeMortallyWonded, phase carry",
+      "fact": "The release data tracks an HP restriction separately from damage for each enemy. E6 installs a floor on entry."
+    },
+    "ascent-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarSkillConfig.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "151131, 150504 and the two levels of each Elation skill with suffix 29",
+      "fact": "Debt takes 25% of HP lost. The phase cap is 10%. Each Elation character has a second set of ascension parameters."
+    },
+    "evan-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_Evanescia_00_Ability.json",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "section": "Passive and Nihilux_AhaArrival",
+      "fact": "Incoming Echo grants and expiring Echo have separate listeners. Overflow energy has a separate property."
+    },
+    "aha-guide-13": {
+      "url": "https://www.prydwen.gg/star-rail/characters/aha",
+      "branch": "Live guide, checked 2026-12-27",
+      "section": "Elation Debt, Faces of Elation, E2 and E6",
+      "fact": "Describes the top-of-bar restriction, ordinary Instant reset, 20% initial HP loss at E6 and conditional ally bonuses."
+    },
+    "ranks-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarRankConfig.json",
+      "section": "100201, 100204, 151302 and 151306",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Dan Heng's target HP condition and ultimate kill. Waveflair's Elation Skill grants and repeated use."
+    },
+    "pearl-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_Pearl_00_Ability.json",
+      "section": "Passive_EchoBlock, PointB2, Rank01",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Team block changes belong to Pearl. Allied turns share a gain budget that resets at her turn start."
+    },
+    "pearl-numbers-13": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarSkillConfig.json",
+      "section": "150304, level 10",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "HP threshold 0.5, absorption 0.6, cap 50, reduction 0.3 and 200 Repellency per stack."
+    },
+    "wave-13": {
+      "url": "https://www.prydwen.gg/star-rail/characters/aventurine-waveflair",
+      "branch": "Live guide, reviewed 2026-12-27",
+      "section": "Both Elation Skills, E2 and E6",
+      "fact": "Both skills give 5 Energy. After two uses, E6 upgrades subsequent skills and preserves Fervor outside the Aha Instant."
+    },
+    "maze-12": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/MazeSkill.json",
+      "section": "MazeSkilltype 2, RelatedAvatarSkill and MPCost",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "The base and LD tables identify technique costs. The 150602 row is not sufficient to price the summon separately from automatic overworld attacks."
+    },
+    "bean-12": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAdventureAbility/LocalPlayer/LocalPlayer_SilverWolf999_00_Ability.json",
+      "section": "AdventureSubmitSkill and FirstHitTarget",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "CostMP 1 is attached to overworld auto-combat. Skill 150607 describes free summoning and removal at zero points."
+    },
+    "feixiao-12": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_Feixiao_00_Ability.json",
+      "section": "SkillMazeInLevel",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Wave stage count, capped additive damage multiplier, forced critical hit, 30 raw stance units on later waves."
+    },
+    "astra-12": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAbility/Avatar/Avatar_Astra_00_Ability.json",
+      "section": "SkillMazeInLevel",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "Skill02 is inserted with BPNeed multiplied by zero. The normal energy base is 30."
+    },
+    "roll-12": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAdventureAbility/LocalPlayer/LocalPlayer_PlayerBoy_40_Ability.json",
+      "section": "LocalPlayer_PlayerBoy_40_MazeSkill",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "The ordinary random branch compares against 0.6 times 100. A separate counter can force a reward. The initial counter policy requires confirmation."
+    },
+    "aventurine-12": {
+      "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/Config/ConfigAdventureAbility/LocalPlayer/LocalPlayer_Aventurine_00_Ability.json",
+      "section": "LocalPlayer_Aventurine_MazeSkill",
+      "branch": "OSPRODWin4.8.0, reviewed 2026-12-27",
+      "fact": "The roll uses three dynamic weights. Do not assign arbitrary equal weights to the DEF outcomes."
+    },
     "servants-11": {
       "url": "https://github.com/DimbreathBot/TurnBasedGameData/blob/dde48a7383175f4f12782d145f57c3054d3a5c93/ExcelOutput/AvatarServantConfig.json",
       "section": "ServantID 11402–18007",
@@ -390,6 +534,609 @@
     }
   },
   "controls": [
+    {
+      "id": "HUNTER-ULTIMATE",
+      "status": "verified-control",
+      "debts": [
+        "R01"
+      ],
+      "sources": [
+        "cavern-14"
+      ],
+      "implementation": [
+        "src/equipment-effects.js:beforeUltimate"
+      ],
+      "test": "tests/verify-relics-14-01.cjs",
+      "assumptions": [
+        "Base CRIT DMG 50%, no other bonuses."
+      ],
+      "derivation": "Apply 25 percentage points before ultimate damage, then expire after two turns.",
+      "expected": {
+        "ultimate": 0.75,
+        "expired": 0.5
+      }
+    },
+    {
+      "id": "BOXER-MULTIHIT",
+      "status": "verified-control",
+      "debts": [
+        "R01"
+      ],
+      "sources": [
+        "cavern-14"
+      ],
+      "implementation": [
+        "src/team-engine.js:attacked"
+      ],
+      "test": "tests/verify-relics-14-01.cjs",
+      "assumptions": [
+        "One attack with three shielded hits followed by a training attack and a DoT."
+      ],
+      "derivation": "Count one event per incoming attack. DoT has no attack event. Each stack grants 5% of base ATK.",
+      "expected": {
+        "first": 1,
+        "second": 2,
+        "afterDot": 2,
+        "cap": 5
+      }
+    },
+    {
+      "id": "GUARD-HEAL",
+      "status": "verified-control",
+      "debts": [
+        "R01"
+      ],
+      "sources": [
+        "cavern-14"
+      ],
+      "implementation": [
+        "src/team-engine.js:regular"
+      ],
+      "test": "tests/verify-relics-14-01.cjs",
+      "assumptions": [
+        "3000 maximum HP, 1500 current HP, 25% outgoing healing, 20 energy from basic."
+      ],
+      "derivation": "At half HP heal 3000 * 0.08 * 1.25 unless blocked. Award 5 energy independently.",
+      "expected": {
+        "hp": 1800,
+        "blocked": 1500,
+        "energy": 25
+      }
+    },
+    {
+      "id": "ASHVEIL-E1-HP",
+      "status": "verified-control",
+      "debts": [
+        "C08",
+        "C09"
+      ],
+      "sources": [
+        "ashveil-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:sixthVulnerability"
+      ],
+      "test": "tests/verify-roster-13-10.cjs",
+      "assumptions": [
+        "No other vulnerability effects. 100000 maximum HP."
+      ],
+      "derivation": "Read the current HP of each target before applying damage.",
+      "expected": {
+        "above": 1.24,
+        "half": 1.36,
+        "defeated": 1
+      }
+    },
+    {
+      "id": "ROBIN-S-E1-BANK",
+      "status": "verified-control",
+      "debts": [
+        "C08",
+        "C09"
+      ],
+      "sources": [
+        "robins-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:finalMemoryTurn"
+      ],
+      "test": "tests/verify-roster-13-10.cjs",
+      "assumptions": [
+        "Mood 10. A surviving enemy outside slot zero has the highest HP after the AoE. Overkill is excluded in the model."
+      ],
+      "derivation": "Apply 0.11 + 10 * 0.001 to the recorded non-true damage and retain half.",
+      "expected": {
+        "ratio": 0.12,
+        "retained": 0.5,
+        "target": 2
+      }
+    },
+    {
+      "id": "MEM-ATTACK-LEVELS",
+      "status": "verified-control",
+      "debts": [
+        "C08",
+        "C09"
+      ],
+      "sources": [
+        "servants-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:servantParams"
+      ],
+      "test": "tests/verify-roster-13-10.cjs",
+      "assumptions": [
+        "Mem is not fully charged."
+      ],
+      "derivation": "Compare the four bounce coefficients and the final hit before and after the E5 level increase.",
+      "expected": {
+        "base": [
+          0.36,
+          0.9
+        ],
+        "e5": [
+          0.396,
+          0.99
+        ]
+      }
+    },
+    {
+      "id": "PHAINON-E1-SPEED",
+      "status": "verified-control",
+      "debts": [
+        "C09"
+      ],
+      "sources": [
+        "field-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:phainonSpeed",
+        "src/team-engine.js:enemyDamage"
+      ],
+      "test": "tests/verify-roster-13-09.cjs",
+      "assumptions": [
+        "100 base SPD. A phase change does not count as a defeat."
+      ],
+      "derivation": "100 * min(0.84, 0.66 + 0.015 * kills). The cap is reached at 12 defeats.",
+      "expected": {
+        "initial": 66,
+        "one": 67.5,
+        "twelve": 84
+      }
+    },
+    {
+      "id": "CASTORICE-E1-THRESHOLDS",
+      "status": "verified-control",
+      "debts": [
+        "C09"
+      ],
+      "sources": [
+        "field-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:hit"
+      ],
+      "test": "tests/verify-roster-13-09.cjs",
+      "assumptions": [
+        "100000 max HP. The first joint hit removes more than 1 HP and less than 30000 HP."
+      ],
+      "derivation": "The second half of a joint attack starting at 80001 or 50001 HP crosses the respective threshold after the first half.",
+      "expected": {
+        "above80": 1,
+        "at80": 1.2,
+        "at50": 1.4
+      }
+    },
+    {
+      "id": "SEELE-E1-THRESHOLD",
+      "status": "verified-control",
+      "debts": [
+        "C09",
+        "C10"
+      ],
+      "sources": [
+        "targets-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:hit"
+      ],
+      "test": "tests/verify-roster-13-08.cjs",
+      "assumptions": [
+        "Level 80 attacker and target, zero base CRIT Rate. Target has 100000 max HP."
+      ],
+      "derivation": "At 80000 HP both versions gain 0.15 CRIT Rate. DEF multiplier is 1/(2-ignore). At 80001 HP neither effect applies.",
+      "expected": {
+        "crit": 0.15,
+        "originalDefense": 0.5,
+        "novaDefense": 0.5555555555555556
+      }
+    },
+    {
+      "id": "TRAILBLAZER-ULTIMATE-RESOURCES",
+      "status": "verified-control",
+      "debts": [
+        "C08",
+        "C09"
+      ],
+      "sources": [
+        "trailblazer-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:enemyDamage",
+        "src/team-engine.js:afterAttackBody",
+        "src/team-engine.js:breakValue"
+      ],
+      "test": "tests/verify-roster-13-07.cjs",
+      "assumptions": [
+        "Two direct ultimate kills, 1000 ATK, no healing or regeneration modifiers. Harmony tested separately at 200% Break Effect."
+      ],
+      "derivation": "5 + 2 * 10 + 10 energy. For at least one Physical weakness, 0.05 * 1000 HP once. Harmony shares 2 * 0.15 while present.",
+      "expected": {
+        "energy": 35,
+        "healing": 50,
+        "breakEffect": 0.3
+      }
+    },
+    {
+      "id": "HERTA-E2-CRIT",
+      "status": "verified-control",
+      "debts": [
+        "C08",
+        "C09"
+      ],
+      "sources": [
+        "herta-e2"
+      ],
+      "implementation": [
+        "src/team-engine.js:enemyDamage",
+        "src/team-engine.js:stat"
+      ],
+      "test": "tests/verify-roster-13-06.cjs",
+      "assumptions": [
+        "Three enemies cross half HP once each before the queued follow-up resolves."
+      ],
+      "derivation": "0.03 * min(5, initial stacks + triggers). Three triggers grant 9 percentage points from zero or 6 more from three stacks.",
+      "expected": {
+        "fromZero": 0.09,
+        "fromThree": 0.15
+      }
+    },
+    {
+      "id": "LUOCHA-E2-HEAL",
+      "status": "verified-control",
+      "debts": [
+        "C08",
+        "C09"
+      ],
+      "sources": [
+        "luocha-e2"
+      ],
+      "implementation": [
+        "src/team-engine.js:luochaSkillHeal",
+        "src/team-engine.js:heal"
+      ],
+      "test": "tests/verify-roster-13-05.cjs",
+      "assumptions": [
+        "3000 max HP, base heal 100, outgoing healing +20%, 1000 ATK."
+      ],
+      "derivation": "Below half HP 100*(1+0.2+0.3). At half HP 100*(1+0.2) and 1000*0.18+240 shield.",
+      "expected": {
+        "below": 150,
+        "half": 120,
+        "shield": 420
+      }
+    },
+    {
+      "id": "ARCANA-THRESHOLD",
+      "status": "verified-control",
+      "debts": [
+        "C09",
+        "C10"
+      ],
+      "sources": [
+        "dot-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:dotHit"
+      ],
+      "test": "tests/verify-roster-13-03.cjs",
+      "assumptions": [
+        "Original Black Swan and target level 80. No other sources of DEF reduction."
+      ],
+      "derivation": "100 / (100 + 100 * (1 - ignore)). At seven stacks ignore is 0.2 on natural ticks only.",
+      "expected": {
+        "six": 0.5,
+        "seven": 0.5555555555555556
+      }
+    },
+    {
+      "id": "AHA-DEBT-CARRY",
+      "status": "verified-control",
+      "debts": [
+        "C01",
+        "C13"
+      ],
+      "sources": [
+        "debt-13",
+        "ascent-13",
+        "aha-guide-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:setElationDebt"
+      ],
+      "test": "tests/verify-roster-13-02.cjs",
+      "assumptions": [
+        "1000 HP per phase, no E6. An intervening shield absorbs the entire second hit."
+      ],
+      "derivation": "Losses of 200 and 800 yield 50 and 200 Debt. Phase two inherits at most 100. The restriction removes 100 HP without giving damage credit.",
+      "expected": {
+        "afterFirst": 50,
+        "beforeTransition": 250,
+        "phaseTwoHP": 900,
+        "guardHP": 200
+      }
+    },
+    {
+      "id": "AHA-DEBT-E6",
+      "status": "verified-control",
+      "debts": [
+        "C01",
+        "C09",
+        "C13"
+      ],
+      "sources": [
+        "debt-13",
+        "aha-guide-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:rosterEnemyEntry"
+      ],
+      "test": "tests/verify-roster-13-02.cjs",
+      "assumptions": [
+        "Two independent 100 HP waves. E6 active on entry."
+      ],
+      "derivation": "Each entry restricts 20 HP. Credited damage to defeat two enemies is 2 x 80.",
+      "expected": {
+        "partyDamage": 160,
+        "uncreditedLoss": 40
+      }
+    },
+    {
+      "id": "AHA-WAVE",
+      "status": "verified-control",
+      "debts": [
+        "C01",
+        "C09"
+      ],
+      "sources": [
+        "ascent-13",
+        "aha-guide-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:finalAfterAttack"
+      ],
+      "test": "tests/verify-roster-13-02.cjs",
+      "assumptions": [
+        "Aeon Aha and Waveflair are the only Elation units. Faces active. One allied Basic with a fresh quota."
+      ],
+      "derivation": "Two Fervor from the action, one from the attack, plus one or two from Faces. The solo branch also grants two Banger.",
+      "expected": {
+        "fervor": [
+          4,
+          5
+        ],
+        "punchline": [
+          3,
+          4
+        ],
+        "banger": 2
+      }
+    },
+    {
+      "id": "EVAN-TRANSFER",
+      "status": "verified-control",
+      "debts": [
+        "C09"
+      ],
+      "sources": [
+        "evan-13",
+        "ascent-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:addBanger"
+      ],
+      "test": "tests/verify-roster-13-02.cjs",
+      "assumptions": [
+        "E2. A 40-point grant to an earlier participant, another to a later participant, then expiration of the first grant."
+      ],
+      "derivation": "30 direct energy grants 30 Banger. Earlier grant adds 40 x 0.75. Expiration adds 40 x 1.",
+      "expected": {
+        "balances": [
+          30,
+          60,
+          60,
+          100
+        ]
+      }
+    },
+    {
+      "id": "DAN-HP",
+      "status": "verified-control",
+      "debts": [
+        "C07"
+      ],
+      "sources": [
+        "ranks-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:hit"
+      ],
+      "test": "tests/verify-roster-13-01.cjs",
+      "assumptions": [
+        "E1, zero initial CR. Enemy A starts at 50%, B above 50%."
+      ],
+      "derivation": "The opening pair qualifies. The next packet on A falls below the inclusive threshold.",
+      "expected": {
+        "crit": [
+          0.12,
+          0.12,
+          0
+        ]
+      }
+    },
+    {
+      "id": "PEARL-POOL",
+      "status": "needs-verification",
+      "debts": [
+        "C09",
+        "C13"
+      ],
+      "sources": [
+        "pearl-13",
+        "pearl-numbers-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:pearlBlock"
+      ],
+      "test": "tests/verify-roster-13-01.cjs",
+      "assumptions": [
+        "Two allies, 0 DEF, two initial stacks. Assume a continuous pool, applied after ordinary shields."
+      ],
+      "derivation": "500 x 0.6 spends 300 of 400. At half HP the second hit is 350. Only 100 remains to absorb it.",
+      "expected": {
+        "hpLoss": [
+          200,
+          250
+        ],
+        "remaining": 0
+      }
+    },
+    {
+      "id": "WAVE-THRESHOLDS",
+      "status": "verified-control",
+      "debts": [
+        "C09"
+      ],
+      "sources": [
+        "ranks-13",
+        "wave-13"
+      ],
+      "implementation": [
+        "src/team-engine.js:waveAttack"
+      ],
+      "test": "tests/verify-roster-13-01.cjs",
+      "assumptions": [
+        "E6, two Elation heroes. Grants of 10, 6, 6, then an Aha Instant."
+      ],
+      "derivation": "Each skill grants 4. Thresholds 10 and 20 trigger regular casts. At 30 the third cast preserves Fervor. The Instant spends 34 and restores 4.",
+      "expected": {
+        "hits": [
+          0,
+          0,
+          30,
+          34
+        ],
+        "energy": 20,
+        "fervor": 4
+      }
+    },
+    {
+      "id": "TECHNIQUE-BUDGET",
+      "status": "verified-control",
+      "debts": [
+        "T01",
+        "T02",
+        "T07"
+      ],
+      "sources": [
+        "maze-12",
+        "bean-12"
+      ],
+      "implementation": [
+        "src/team-engine.js:preparation"
+      ],
+      "test": "tests/verify-techniques.cjs",
+      "assumptions": [
+        "Phainon and Himeko Nova extend the maximum by three each. Tingyun prepares nine times before Phainon initiates."
+      ],
+      "derivation": "5 + 3 + 3 available. 9 + 2 spent.",
+      "expected": {
+        "budget": 11,
+        "cost": 11
+      }
+    },
+    {
+      "id": "TECHNIQUE-ROLL",
+      "status": "verified-control",
+      "debts": [
+        "T03"
+      ],
+      "sources": [
+        "roll-12",
+        "aventurine-12"
+      ],
+      "implementation": [
+        "src/team-engine.js:techniqueEffect"
+      ],
+      "test": "tests/verify-techniques.cjs",
+      "assumptions": [
+        "Aventurine results recorded as 36%, 60%, 24%. No probability assumptions."
+      ],
+      "derivation": "Keep the largest of the three results for three turns. Count all three for Hunt March.",
+      "expected": {
+        "def": 0.6,
+        "turns": 3,
+        "marchCharge": 3
+      }
+    },
+    {
+      "id": "TECHNIQUE-ENTRY",
+      "status": "verified-control",
+      "debts": [
+        "T04",
+        "T05"
+      ],
+      "sources": [
+        "astra-12",
+        "skills-11"
+      ],
+      "implementation": [
+        "src/team-engine.js:openingSkill"
+      ],
+      "test": "tests/verify-techniques.cjs",
+      "assumptions": [
+        "Initial energy 0, regeneration multiplier 1.2 and 2 SP. No additional triggers."
+      ],
+      "derivation": "Free inserted Skill02. Only BPNeed is overridden. 30 × 1.2 = 36.",
+      "expected": {
+        "energy": 36,
+        "sp": 2
+      }
+    },
+    {
+      "id": "TECHNIQUE-VORTEX",
+      "status": "verified-control",
+      "debts": [
+        "T05",
+        "T06"
+      ],
+      "sources": [
+        "feixiao-12",
+        "skills-11"
+      ],
+      "implementation": [
+        "src/team-engine.js:techniqueRules"
+      ],
+      "test": "tests/verify-techniques.cjs",
+      "assumptions": [
+        "Four overworld enemies pulled, three active battle targets."
+      ],
+      "derivation": "min(10, 2 + (4 - 1) × 1) on each target. Later wave stance 30 / 3.",
+      "expected": {
+        "coefficient": 5,
+        "nextWaveToughness": 10
+      }
+    },
     {
       "id": "COMPANIONS-BASE",
       "status": "verified-control",

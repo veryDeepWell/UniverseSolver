@@ -119,6 +119,8 @@
   }
   state.members = [...new Set(state.members.filter(id => T.models[id]))];
   state.scenario = {...scenarioDefaults, ...state.scenario};
+  // Older saves always wrote an ordinary initiator, even for attacking techniques.
+  if(state.scenario.prebattleVersion!==2&&(!state.scenario.prebattle?.length||state.scenario.prebattle.some(x=>T.techniqueType(x.id)==='attack')))delete state.scenario.entryId;
   let step, job = 0, report = null, itemSlot = 'HEAD', buildTab = 'sets';
   let storageError = false;
   function save() {
@@ -177,7 +179,7 @@
   const spread = (row,team=false) => row.trials?.count>1 ? `<small>Мин. и макс. урон${team?' команды':''} · ${number(row.trials.min,0)}–${number(row.trials.max,0)}</small>` : '';
   const eidolonModels = T.eidolonModels;
   const distinctForms = new Set(Object.keys(T.models).map(T.canonical)).size;
-  const scenario = () => ({...state.scenario, focus:members()[0], allowPartial:true});
+  const scenario = () => ({...T.forTeam(members(),state.scenario), focus:members()[0], allowPartial:true});
   const staged=s=>['memory15','waves'].includes(s.encounter);
   const encounterName=s=>({memory15:'Зал забвения · Воспоминание 15, I',waves:'Свои волны',gepard:'Пробный Гепард'})[s.encounter]||s.targets+' цел.';
   const encounterNotes = settings => settings.encounter==='memory15'
@@ -229,6 +231,68 @@
         ...Object.fromEntries(enemyNumbers.map(([field])=>[field,Number(get(field))/(field.endsWith('Res')?100:1)])),
         weaknesses:elements.filter(el=>form.has(key+'weak-'+el)),resistances:Object.fromEntries(elements.map(el=>[el,Number(get('res-'+el))/100]))};
     }));
+  }
+  function preparationForm(){
+    const ids=members(),s=T.forTeam(ids,state.scenario),rules=T.techniqueRules,cap=rules.capacity(ids);
+    const selected=s.prebattle||[],attack=selected.find(x=>T.techniqueType(x.id)==='attack');
+    const spent=selected.reduce((sum,x)=>sum+rules.cost(x.id)*rules.uses(x),0);
+    const entry=s.enemyInitiates?'enemy':attack?'':s.entryId||'';
+    const choices=ids.map(id=>`<option value="${id}" ${entry===id?'selected':''}>${esc(name(id))}</option>`).join('');
+    return `<form data-form="prebattle">
+      <h3>Подготовка к бою</h3>
+      <p class="plan-muted">Сохранено техник · ${selected.length}. Расход · ${spent} из ${s.techniquePoints??cap} очков.</p>
+      <div class="plan-fields">
+        <label>Кто начинает бой<select name="entryId">
+          <option value="">Автоматически</option>${choices}
+          <option value="enemy" ${entry==='enemy'?'selected':''}>Вход по атаке противника</option>
+        </select></label>
+        <label>Очки техники до подготовки<input type="number" min="0" max="${cap}" name="techniquePoints" placeholder="${cap} · полный запас" value="${s.techniquePoints??''}"></label>
+      </div>
+      <p class="plan-muted">Можно выбрать одно пространство и одну атакующую технику. При автоматическом входе бой начинает атакующая техника, иначе с подготовкой первым бьёт основной герой. Без подготовки автоматический вход пропускает удар. Вход по атаке противника проверяет условие техники без дополнительного урона от врага.</p>
+      <div class="plan-fields">${ids.map(id=>{
+        const saved=selected.find(x=>x.id===id),type=T.techniqueType(id),key=T.canonical(id);
+        const recipients=ids.filter(ally=>id!=='1503'||ally!==id);
+        const blocked=id==='1503'&&!recipients.length;
+        return `<div><label class="plan-check"><input type="checkbox" name="technique" value="${id}" ${saved?'checked':''} ${blocked?'disabled':''}>${esc(name(id))} · ${{attack:'начинает бой',domain:'пространство',prepare:'подготовка'}[type]} · ${rules.cost(id)} оч.</label>
+          ${blocked?'<small>Нужен союзник для образца.</small>':rules.targeted.includes(id)?`<label>Получатель<select name="ally-${id}">${recipients.map(ally=>`<option value="${ally}" ${saved?.ally===ally?'selected':''}>${esc(name(ally))}</option>`).join('')}</select></label>`:''}
+          ${id==='1202'?`<label>Применений<input name="uses-${id}" type="number" min="1" max="${cap}" value="${saved?.uses||1}"></label>`:''}
+          ${id==='1220'?`<label>Притянуто противников<input name="pulled-1220" type="number" min="1" value="${saved?.pulled??1}"></label>`:''}
+          ${id==='1304'?`<label>Выпавшая защита, %<input name="rolls-1304" value="${(saved?.outcomes??[saved?.outcome??0]).map(i=>[24,36,60][i]).join(', ')}"></label><small>Введи 24, 36 или 60 за каждую попытку через запятую. Сохранится лучший результат.</small>`:''}
+          ${key==='8009'?`<label>Радость<select name="outcome-${id}">${['20%','30%','Один розыгрыш · модель 60/40'].map((label,i)=>{const v=i===2?'roll':i;return `<option value="${v}" ${(saved?.outcome??0)===v?'selected':''}>${label}</option>`;}).join('')}</select></label>`:''}
+          ${id==='1221'?'<small>Для контратаки бой должна начать Юньли или противник.</small>':''}
+          ${id==='1506'?'<small>Для призыва оставь хотя бы одно очко техники.</small>':''}
+        </div>`;
+      }).join('')}</div>
+      <details><summary>HP перед техниками</summary><div class="plan-fields">${ids.map(id=>`<label>${esc(name(id))}, %<input name="hp-${id}" type="number" min="0.01" max="100" step="0.01" value="${s.startingHP?.[id]??100}"></label>`).join('')}</div></details>
+      <button type="submit">Сохранить подготовку</button>
+    </form>`;
+  }
+  function readPreparation(values){
+    const prebattle=values.getAll('technique').map(id=>{
+      const step={id};
+      if(values.has('ally-'+id))step.ally=String(values.get('ally-'+id));
+      if(id==='1202')step.uses=Number(values.get('uses-'+id));
+      if(id==='1220')step.pulled=Number(values.get('pulled-1220'));
+      if(id==='1304'){
+        step.outcomes=String(values.get('rolls-1304')).trim().split(/[,\s]+/).map(x=>[24,36,60].indexOf(Number(x)));
+        if(step.outcomes.includes(-1))throw Error('Для Авантюрина укажи 24, 36 или 60 за каждую попытку.');
+      }
+      if(values.has('outcome-'+id)){
+        const value=values.get('outcome-'+id);step.outcome=value==='roll'?value:Number(value);
+      }
+      return step;
+    });
+    const next={...state.scenario,prebattle};
+    for(const k of ['entryId','enemyInitiates','techniquePoints','startingHP'])delete next[k];
+    const entry=values.get('entryId');
+    if(entry==='enemy')next.enemyInitiates=true;else if(entry)next.entryId=String(entry);
+    if(values.get('techniquePoints'))next.techniquePoints=Number(values.get('techniquePoints'));
+    for(const id of members()){
+      const hp=Number(values.get('hp-'+id)??100);
+      if(hp!==100)(next.startingHP??={})[id]=hp;
+    }
+    T.preparation(members(),next);
+    return next;
   }
   function encounterFields(){
     const mode=state.scenario.encounter;
@@ -334,20 +398,7 @@
           </details>
           <button type="submit">Сохранить условия</button>
         </form><p class="plan-muted">${encounterNotes(state.scenario)}</p>
-        <form data-form="prebattle">
-          <h3>Подготовка к бою</h3>
-          <label>Кто начинает бой обычной атакой<select name="entryId">${members().map(id=>`<option value="${id}" ${state.scenario.entryId===id?'selected':''}>${esc(name(id))}</option>`).join('')}</select></label>
-          <div class="plan-fields">${members().map(id=>{
-            const saved=state.scenario.prebattle?.find(step=>step.id===id);
-            const type=T.techniqueType(id);
-            return `<div><label class="plan-check"><input type="checkbox" name="technique" value="${id}" ${saved?'checked':''}>${esc(name(id))} · ${{attack:'начинает бой',domain:'пространство',prepare:'подготовка'}[type]}</label>
-              ${['1412','1414','1503'].includes(id)?`<label>Получатель<select name="ally-${id}">${members().filter(ally=>id!=='1503'||ally!==id).map(ally=>`<option value="${ally}" ${saved?.ally===ally?'selected':''}>${esc(name(ally))}</option>`).join('')}</select></label>`:''}
-              ${id==='1202'?`<label>Использований<input name="uses-${id}" type="number" min="1" max="5" value="${saved?.uses||1}"></label>`:''}
-              ${['1304','8009','8010'].includes(id)?`<label>Полученный результат<select name="outcome-${id}">${(id==='1304'?['24% DEF','36% DEF','60% DEF']:['20% Радости','30% Радости']).map((label,value)=>`<option value="${value}" ${(saved?.outcome||0)===value?'selected':''}>${label}</option>`).join('')}</select></label>`:''}</div>`;
-          }).join('')}</div>
-          <p class="plan-muted">Можно совместить подготовку, одно пространство и одну атакующую технику. Очки техники учитываются. Для случайного усиления укажи выпавший результат.</p>
-          <button type="submit">Сохранить подготовку</button>
-        </form>
+        ${preparationForm()}
       </details>
     </section>`;
   }
@@ -704,7 +755,7 @@
     const farm=reference(id,!cone,boots,speedBudget);
     return {
       characterId:id, profile:withRanks(id,farm.profile), context:members().filter(member=>member!==id), contextProfiles,
-      position:members().indexOf(id), focus:members()[0], scenario:{...state.scenario},
+      position:members().indexOf(id), focus:members()[0], scenario:T.forTeam(members(),state.scenario),
       caverns:Object.keys(D.relic_sets).filter(set=>/^1\d\d$/.test(set)), planars:G.planar,
       cones:cone?[cone]:[], coneRatios:farm.ratios, mixed:state.mixed
     };
@@ -924,7 +975,7 @@
   }
   function replayTeam(index) {
     const row=report.rows[index],settings=report.settings;
-    showReplay(T.battleInput(row.ids,row.profiles,{...settings,rollCrits:true},D));
+    showReplay(T.battleInput(row.ids,row.profiles,{...T.forTeam(row.ids,settings),rollCrits:true},D));
   }
   function rotationLabel(rule) {
     const action={basic:'базовая',skill:'навык'};
@@ -972,7 +1023,7 @@
       <details><summary>Запись для повторного прогона</summary><textarea readonly rows="6" aria-label="Запись боя в JSON">${esc(JSON.stringify(input,null,2))}</textarea></details>
       <p>${encounterName(settings)} · ${settings.cycles} ц.${staged(settings)?'':` · ур. цели ${settings.enemyLevel} · стойкость ${settings.toughness}`} · начальные SP ${settings.initialSP}</p>
       ${battle.enemyResults?`<details><summary>Противники · урон по волнам</summary><ol>${battle.enemyResults.map(e=>
-        `<li>Волна ${e.wave} · №${e.uid} ${esc(e.name)}${e.reason==='summon'?' (призыв)':''} · урон ${number(e.damage,0)} · осталось ${number(e.hp,0)} / ${number(e.maxHP,0)} HP · пробитий ${e.breaks}</li>`).join('')}</ol></details>`:''}
+        `<li>Волна ${e.wave} · №${e.uid} ${esc(e.name)}${e.reason==='summon'?' (призыв)':''} · урон ${number(e.damage,0)}${e.debtLoss?` · потеря HP от Долга Радости ${number(e.debtLoss,0)}`:''} · осталось ${number(e.hp,0)} / ${number(e.maxHP,0)} HP · пробитий ${e.breaks}</li>`).join('')}</ol></details>`:''}
       <details><summary>Статы и эйдолоны участников</summary><ul>${row.ids.map(id=>{
         const p=row.profiles[id];
         return `<li>${characterIcon(id)} ${esc(name(id))} · E${p.eidolon||0}${p.exEidolon?' + EX':''} · ${mark('atk','ATK '+number(p.atk,0))} · ${mark('speed','SPD '+number(p.speed,1))}
@@ -992,7 +1043,9 @@
         ${event.punchlineUsed!==undefined?` · ${mark('humor','Юмор '+number(event.punchlineUsed,0))}`:''}
         ${event.kind==='revive'&&event.recipient?' → '+esc(name(event.recipient))+' · '+number(event.hp,0)+' HP':''}
         ${event.damageBeforeShield!==undefined?` · входящий ${number(event.damageBeforeShield,1)} · щит поглотил ${number(event.blocked,1)}`:''}
-        ${event.hpLoss!==undefined?` · ${mark('hp','−'+number(event.hpLoss,0)+' HP')}`:''}
+        ${event.pearlAbsorbed?` · Отпор поглотил ${number(event.pearlAbsorbed,1)} · осталось ${number(event.pearlBanger,2)} ур. Настоящего хита`:''}
+        ${event.kind==='elation-debt'?` · накоплено ${number(event.debt,1)} · доступно до ${number(event.hpCap,1)} HP`:''}
+        ${event.hpLoss!==undefined&&(event.kind!=='elation-debt'||event.hpLoss>0)?` · ${mark('hp','−'+number(event.hpLoss,0)+' HP')}`:''}
         ${event.damage? ` · ${mark('attack',number(event.damage,0)+' урона')}` : ''}${event.crits?.length? ` · ${mark('crit','Криты '+event.crits.filter(Boolean).length+'/'+event.crits.length)}` : ''} · ${mark('sp','SP '+event.sp)}</li>`).join('')}</ol>`);
   }
   function picker(index) {
@@ -1489,12 +1542,7 @@
         save();
         show(step);
       } else if(form.dataset.form==='prebattle'){
-        const prebattle=values.getAll('technique').map(id=>({id,
-          ...(values.has('ally-'+id)?{ally:String(values.get('ally-'+id))}:{}),
-          ...(values.has('uses-'+id)?{uses:Number(values.get('uses-'+id))}:{}),
-          ...(values.has('outcome-'+id)?{outcome:Number(values.get('outcome-'+id))}:{})}));
-        T.validatePrebattle(prebattle);
-        state.scenario={...state.scenario,prebattle,entryId:String(values.get('entryId')||members()[0])};
+        state.scenario={...readPreparation(values),prebattleVersion:2};
         save();show(step);
       } else if (form.dataset.form==='replay') showReplay(JSON.parse(values.get('replay')));
       else if (form.dataset.form==='build') searchBuild(values,event.submitter?.value==='team');

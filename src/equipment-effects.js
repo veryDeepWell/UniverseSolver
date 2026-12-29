@@ -180,9 +180,10 @@
     return cone.params[2]+(active(actor,'snack')?cone.params[3]:0);
   }
   function beforeUltimate(actor){
+    if(has(actor,'104',4))timed(actor,'ice',{critDamage:.25},2);
     if(actor.eq?.cone?.id==='23066')timed(actor,'icedDrink',{},3);
     if(has(actor,'126',4)&&actor.eq.assist>=2){actor.eq.assist=0;timed(actor,'captain',{atk:.48},1);}}
-  function afterUltimate(actor){if(actor.eq?.cone?.id==='24003')timed(actor,'solitaryHealing',{},actor.eq.cone.params[2]-1);if(has(actor,'104',4))timed(actor,'ice',{critDamage:.25},2);if(has(actor,'107',4))actor.eq.fireReady=true;if(has(actor,'110',4))actor.distance=Math.max(0,actor.distance-2500);if(has(actor,'122',4))actor.eq.skillReady=true;if(has(actor,'131',4))actor.eq.guide=Math.max(0,actor.eq.guide-1);}
+  function afterUltimate(actor){if(actor.eq?.cone?.id==='24003')timed(actor,'solitaryHealing',{},actor.eq.cone.params[2]-1);if(has(actor,'107',4))actor.eq.fireReady=true;if(has(actor,'110',4))actor.distance=Math.max(0,actor.distance-2500);if(has(actor,'122',4))actor.eq.skillReady=true;if(has(actor,'131',4))actor.eq.guide=Math.max(0,actor.eq.guide-1);}
   function boxerStack(actor){if(has(actor,'105',4)){actor.eq.attacks=Math.min(5,actor.eq.attacks+1);timed(actor,'boxer',{atk:actor.eq.attacks*.05},Infinity);}}
   function receivedAttack(actor){boxerStack(actor);}
   function afterAttack(actor){boxerStack(actor);actor.eq.firstAttack=false;actor.eq.fireReady=false;}

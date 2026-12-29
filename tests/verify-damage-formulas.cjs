@@ -7,12 +7,13 @@ const D=HSR_DATA,T=HSR_TEAM,M=T.damageRules;
 const source=fs.readFileSync(path.join(__dirname,'../src/team-engine.js'),'utf8');
 const marker='const initialStats=Object.fromEntries(actors.map(a=>[a.id,stat(a)]));runUlts();';
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=1e-8*Math.max(1,Math.abs(expected)),`${actual} != ${expected}`);
-const profile={...T.defaults('1106',D),hp:100000,baseHP:1000,atk:1000,baseAtk:500,speed:1,crit:0,critDamage:1,damageBonus:0,elementBonus:0,resPen:0,weaken:0,elation:0,breakEffect:0,policy:'basic'};
-const scenario={focus:'1106',targets:1,cycles:1,enemyLevel:0,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true};
+// Use a neutral Ice attacker. Pela gains 20% DMG against the debuffed fixture.
+const profile={...T.defaults('1001',D),hp:100000,baseHP:1000,atk:1000,baseAtk:500,speed:1,crit:0,critDamage:1,damageBonus:0,elementBonus:0,resPen:0,weaken:0,elation:0,breakEffect:0,policy:'basic'};
+const scenario={focus:'1001',targets:1,cycles:1,enemyLevel:0,toughness:0,initialSP:0,energyPercent:0,seed:42,audit:true,allowPartial:true};
 function probe(body,options={}){
  assert.ok(source.includes(marker));const context={HSR_DATA:D,HSR_SUPPLEMENTS,HSR_EQUIPMENT,HSR_ENCOUNTERS,HSR_INCOMING};context.window=context;vm.createContext(context);
  vm.runInContext(source.replace(marker,marker.replace('runUlts();',"const a=actors[0];beginAction(a);a.actionKind='skill';"+body+";record(a,'Formula fixture end',0,'probe');runUlts();")),context);
- const result=context.HSR_TEAM.simulate(['1106'],{'1106':{...profile,...options.profile}},{...scenario,...options.scenario},D,true);
+ const result=context.HSR_TEAM.simulate(['1001'],{'1001':{...profile,...options.profile}},{...scenario,...options.scenario},D,true);
  const end=result.events.findIndex(e=>e.label==='Formula fixture end');assert.ok(end>=0);
  return {...result,fixture:result.events.slice(0,end)};
 }

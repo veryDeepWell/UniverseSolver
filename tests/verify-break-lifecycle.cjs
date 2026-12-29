@@ -55,7 +55,7 @@ const quantum=probe("reduceToughness(a,0,20,{element:'Quantum'});beginAction(a);
 assert.equal(find(quantum,'Quantum stacks').stacks,2);assert.equal(find(quantum,'Quantum stacks').types,0);
 near(quantum.filter(e=>e.kind==='break').at(-1).damage,1.2*L);
 // Start-of-turn DoT sees the broken target, then recovery permits an action.
-const recovery=probe("const d=dummies[0];d.toughness=0;d.shock={owner:a.id,expires:2,coefficient:1};enemyTurn(0);");
+const recovery=probe("const d=dummies[0];d.toughness=0;d.shock={owner:a.id,expires:2,coefficient:1};enemyTurn(0);",{ids:['1001']}); // Neutral attacker without Pela's trace.
 near(recovery.find(e=>e.kind==='damage-calculation'&&e.attackLabel==='Тик DoT').calculated,1000);
 assert.equal(recovery.find(e=>e.kind==='enemy-turn').recovered,true);
 const frozen=probe("dummies[0].toughness=0;dummies[0].breakFrozen=true;enemyTurn(0);record(a,'Frozen recovery',0,'probe',null,{observedToughness:dummies[0].toughness,distance:dummies[0].distance});");

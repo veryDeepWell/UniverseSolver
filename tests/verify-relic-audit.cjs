@@ -153,6 +153,8 @@ function finish(unit,turn){
   G.endTurn(unit);
 }
 const hunter=equippedWith('104'),thunder=equippedWith('109');
+G.beforeUltimate(hunter);
+close(bonuses(hunter).critDamage,.25);
 G.afterUltimate(hunter);
 G.beforeSkill(thunder);
 close(bonuses(thunder).atk,.2);
